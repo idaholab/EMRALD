@@ -219,12 +219,9 @@ export const MenuButton: React.FC<MenuButtonProps> = ({
         onClick={options ? handleMouseEnter : handleClick}
         // onMouseEnter={options && handleMouseEnter}
         sx={{
-          borderRight: '2px solid var(--emrald-separator)',
-          borderRadius: 0,
-          height: 30,
-          p: 0,
-          pr: isMediumScreen ? '10px' : 2,
-          pl: isMediumScreen ? '10px' : 2,
+          height: 32,
+          minWidth: 0,
+          px: isMediumScreen ? 1 : 1.5,
           cursor: 'pointer',
           fontSize: isMediumScreen ? '0.725rem' : '0.875rem',
           ...sx,

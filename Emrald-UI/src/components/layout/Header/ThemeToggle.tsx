@@ -31,7 +31,7 @@ export const ThemeToggle: React.FC = () => {
         onClick={() => {
           setMode(isDark ? 'light' : 'dark');
         }}
-        sx={{ ml: 2, color: 'text.secondary' }}
+        sx={{ color: 'text.secondary' }}
       >
         {isDark ? <LightModeOutlined /> : <DarkModeOutlined />}
       </IconButton>

@@ -233,7 +233,6 @@ export const SearchField: React.FC = () => {
             </InputAdornment>
           ),
           style: {
-            marginRight: isMediumScreen ? '15px' : '50px',
             maxWidth: isMediumScreen ? '150px' : '200px',
             borderRadius: '15px',
           },

@@ -1,5 +1,6 @@
 import type { ModelValidationResult } from '@/utils/Upgrades/upgrade';
-import { Alert, Table } from '@mui/material';
+import { PlayArrow, Tune } from '@mui/icons-material';
+import { Alert, Button, ButtonGroup, Table, Tooltip } from '@mui/material';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import { styled, useTheme } from '@mui/material/styles';
@@ -14,6 +15,11 @@ import { appData, updateAppData } from '@/hooks/useAppData';
 import { DialogComponent } from '../../common/DialogComponent/DialogComponent';
 import { MenuButton } from './MenuButton';
 import { downloadOptions, projectOptions } from './menuOptions';
+import {
+  defaultRunConfig,
+  type RunConfig,
+  RunConfigDialog,
+} from './RunConfigDialog';
 import { SearchField } from './SearchBar/SearchField';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -53,6 +59,8 @@ export const Header: React.FC = () => {
   const [changeDesc, setChangeDesc] = useState<string>();
   const [modelErrorDialog, setModelErrorDialog] = useState(false);
   const [modelErrorMessage, setModelErrorMessage] = useState('');
+  const [runConfigDialog, setRunConfigDialog] = useState(false);
+  const [runConfig, setRunConfig] = useState<RunConfig>(defaultRunConfig);
   const [saveValidationDialog, setSaveValidationDialog] = useState(false);
   const [saveValidationResult, setSaveValidationResult] = useState<
     ModelValidationResult | undefined
@@ -106,6 +114,8 @@ export const Header: React.FC = () => {
     setSaveValidationResult(undefined);
   };
 
+  function run() {}
+
   return (
     <AppBar
       color="secondary"
@@ -132,7 +142,12 @@ export const Header: React.FC = () => {
         >
           Model Editor
         </Typography>
-        <Box display="flex" alignItems="center" flexGrow={1} ml={5}>
+        <Box
+          display="flex"
+          alignItems="center"
+          flexGrow={1}
+          sx={{ ml: { sm: 3, lg: 5 }, gap: 0.5 }}
+        >
           <MenuButton
             id={1}
             title="Project"
@@ -160,35 +175,78 @@ export const Header: React.FC = () => {
             id={4}
             title="About"
             handleClick={() => window.open('https://inl.gov/emrald/')}
-            sx={{ mr: 3 }}
           />
+          {import.meta.env.VITE_TAURI ? (
+            <>
+              <ButtonGroup variant="contained" aria-label="Run simulation">
+                <Button startIcon={<PlayArrow />} onClick={run}>
+                  Run
+                </Button>
+                <Tooltip title="Run options">
+                  <Button
+                    size="small"
+                    aria-label="Run options"
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      setRunConfigDialog(true);
+                    }}
+                  >
+                    <Tune fontSize="small" />
+                  </Button>
+                </Tooltip>
+              </ButtonGroup>
+              <RunConfigDialog
+                open={runConfigDialog}
+                config={runConfig}
+                onSave={config => {
+                  setRunConfig(config);
+                  setRunConfigDialog(false);
+                }}
+                onClose={() => {
+                  setRunConfigDialog(false);
+                }}
+              />
+            </>
+          ) : (
+            <></>
+          )}
         </Box>
-        <SearchField />
-        <Box>
-          <Typography
-            variant="h5"
-            noWrap
-            color="primary"
-            fontWeight="bold"
-            sx={{
-              cursor: 'pointer',
-              fontSize: isMediumScreen ? '1em' : '1.2em',
-            }}
-            onClick={() => {
-              setProjectDialog(true);
-            }}
-          >
-            {name === undefined || name.length === 0
-              ? 'Click Here to Name Project'
-              : name}
-            &nbsp;
-            {version && version > 1 ? `v${version.toString()}` : ''}
-          </Typography>
-          <Typography sx={{ fontSize: isMediumScreen ? '0.625em' : '0.75em' }}>
-            {fileName ?? ''}
-          </Typography>
+        <Box
+          display="flex"
+          alignItems="center"
+          sx={{ ml: 2, gap: { sm: 2, lg: 4 } }}
+        >
+          <SearchField />
+          <Box>
+            <Typography
+              variant="h5"
+              noWrap
+              color="primary"
+              fontWeight="bold"
+              sx={{
+                cursor: 'pointer',
+                fontSize: isMediumScreen ? '1em' : '1.2em',
+              }}
+              onClick={() => {
+                setProjectDialog(true);
+              }}
+            >
+              {name === undefined || name.length === 0
+                ? 'Click Here to Name Project'
+                : name}
+              &nbsp;
+              {version && version > 1 ? `v${version.toString()}` : ''}
+            </Typography>
+            <Typography
+              sx={{ fontSize: isMediumScreen ? '0.625em' : '0.75em' }}
+            >
+              {fileName ?? ''}
+            </Typography>
+          </Box>
+          <Box display="flex" alignItems="center" gap={1}>
+            <ThemeToggle />
+          </Box>
         </Box>
-        <ThemeToggle />
       </Toolbar>
 
       {/* Dialog for project updating name and description */}
@@ -384,11 +442,10 @@ export const Header: React.FC = () => {
           anyway. Showing
           {saveValidationResult?.truncated
             ? ` the first ${saveValidationResult.errorLimit.toString()}`
-            : ` ${(saveValidationResult?.errors.length ?? 0).toString()}`}
-          {' '}
+            : ` ${(saveValidationResult?.errors.length ?? 0).toString()}`}{' '}
           error
-          {(saveValidationResult?.truncated
-            || (saveValidationResult?.errors.length ?? 0) !== 1)
+          {saveValidationResult?.truncated
+            || (saveValidationResult?.errors.length ?? 0) !== 1
             ? 's'
             : ''}
           .
