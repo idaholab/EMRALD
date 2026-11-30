@@ -21,6 +21,8 @@
     "@mui/material": "^7.0.2",
     "@preact/signals": "^2.0.4",
     "@preact/signals-react": "^3.0.1",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.8.4",
     "@testing-library/user-event": "^14.6.1",
     "ajv": "^8.16.0",
     "bezier-js": "^6.1.4",

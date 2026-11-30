@@ -8,5 +8,8 @@
   "windows": [
     "main"
   ],
-  "permissions": []
+  "permissions": [
+    "dialog:default",
+    "dialog:allow-save"
+  ]
 }

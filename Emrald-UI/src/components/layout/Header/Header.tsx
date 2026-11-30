@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import Logo from '@/assets/EMRALD-logo.png';
 import { useModelDetailsContext } from '@/contexts/ModelDetailsContext';
 import { appData, updateAppData } from '@/hooks/useAppData';
+import { useAssembledData } from '@/hooks/useAssembledData';
 import { DialogComponent } from '../../common/DialogComponent/DialogComponent';
 import { MenuButton } from './MenuButton';
 import { downloadOptions, projectOptions } from './menuOptions';
@@ -48,6 +49,8 @@ export const Header: React.FC = () => {
   const theme = useTheme();
   const isMediumScreen = useMediaQuery(theme.breakpoints.between('sm', 'lg'));
 
+  const { assembleData } = useAssembledData();
+
   const { name, desc, fileName, version, setVersion, setName, setDesc }
     = useModelDetailsContext();
   const [projectDialog, setProjectDialog] = useState(false);
@@ -62,9 +65,9 @@ export const Header: React.FC = () => {
   const [runConfigDialog, setRunConfigDialog] = useState(false);
   const [runConfig, setRunConfig] = useState<RunConfig>(defaultRunConfig);
   const [saveValidationDialog, setSaveValidationDialog] = useState(false);
-  const [saveValidationResult, setSaveValidationResult] = useState<
-    ModelValidationResult | undefined
-  >();
+  const [engineRunning, setEngineRunning] = useState(false);
+  const [saveValidationResult, setSaveValidationResult]
+    = useState<ModelValidationResult>();
   const saveValidationResolver = useRef<
     ((shouldSave: boolean) => void) | undefined
   >(undefined);
@@ -114,7 +117,20 @@ export const Header: React.FC = () => {
     setSaveValidationResult(undefined);
   };
 
-  function run() {}
+  async function run() {
+    if (import.meta.env.VITE_TAURI) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      setEngineRunning(true);
+      await invoke('run_engine', {
+        projectName: name,
+        projectJson: JSON.stringify(assembleData()),
+        config: runConfig,
+      });
+      setEngineRunning(false);
+    } else {
+      // TODO alert the user if they reach this somehow
+    }
+  }
 
   return (
     <AppBar
@@ -179,7 +195,11 @@ export const Header: React.FC = () => {
           {import.meta.env.VITE_TAURI ? (
             <>
               <ButtonGroup variant="contained" aria-label="Run simulation">
-                <Button startIcon={<PlayArrow />} onClick={run}>
+                <Button
+                  startIcon={<PlayArrow />}
+                  onClick={() => void run()}
+                  loading={engineRunning}
+                >
                   Run
                 </Button>
                 <Tooltip title="Run options">
@@ -201,6 +221,11 @@ export const Header: React.FC = () => {
                 onSave={config => {
                   setRunConfig(config);
                   setRunConfigDialog(false);
+                }}
+                onSaveAndRun={config => {
+                  setRunConfig(config);
+                  setRunConfigDialog(false);
+                  void run();
                 }}
                 onClose={() => {
                   setRunConfigDialog(false);
