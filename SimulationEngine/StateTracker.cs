@@ -1311,16 +1311,25 @@ namespace SimulationTracking
 
       //timeEvList.PrintTimes();
       //pop the next time events and add them to the processEventList
-      TimeMoveEvent nextItem = timeEvList.LookNextTimedEvent();
+      var nextItem = timeEvList.LookNextTimedEvent();
       if (nextItem == null)
+      {
         return false;
+      }
 
       if ((idMatch > -1) && (idMatch != nextItem.id))
       {
         return false;
       }
+
+      // Ensure time is not moving backwards
+      if (nextItem.time < curTime)
+      {
+        throw new Exception($"{nextItem.name} would move time backwards (current time: {curTime}, event time: {nextItem.time})");
+      }
+
       //nextItem.time is the absolute occurrence time; compute the remaining time until it occurs.
-      TimeSpan timeToOccur = nextItem.time - curTime;
+      var timeToOccur = nextItem.time - curTime;
       //if item is greater then max time then done and clear out rest of the items
       if (timeToOccur > maxTime)
       {
@@ -1329,7 +1338,7 @@ namespace SimulationTracking
       }
 
       curTime = nextItem.time;
-      maxTime = maxTime - timeToOccur;
+      maxTime -= timeToOccur;
 
       curTimeVar.SetValue(curTime.TotalHours);
 
@@ -1357,7 +1366,10 @@ namespace SimulationTracking
       //}
 
       foreach (var ev in timeEvList.PopTimedEvent(curTime))
+      {
         processEventList.Enqueue(ev);
+      }
+
       return true;
     }
 
