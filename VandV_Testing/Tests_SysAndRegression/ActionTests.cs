@@ -321,6 +321,49 @@ namespace SysAndRegressionTesting
       Compare(dir, testName, optionsJ);
     }
 
+    [Fact]
+    [Description("The default XMPP coupling type must not block a multithreaded run of a model that has no external simulations")]
+    public async Task XmppCouplingMultiThreadNoExtSimTest()
+    {
+      string testName = GetCurrentMethodName();
+      string dir = SetupTestDir(testName);
+      JObject optionsJ = SetupJSON(dir, testName, true);
+
+      SimulationEngine.Options_cur options = optionsJ.ToObject<SimulationEngine.Options_cur>();
+      options.inpfile = MainTestDir() + ModelFolder() + "ChangeVarTestMulti.emrald";
+      options.runct = 10;
+      options.seed = 0;
+      options.threads = 2;
+      options.clearThreadTemps = true;
+      options.couplingInfo = new CouplingData { couplingType = CouplingType.XMPP };
+
+      var testRun = new JSONRun(options);
+      string res = await testRun.RunSim();
+      Assert.Equal("", res);
+    }
+
+    [Fact]
+    [Description("XMPP coupling is still rejected on several threads when the model has external simulations")]
+    public async Task XmppCouplingMultiThreadWithExtSimTest()
+    {
+      string testName = GetCurrentMethodName();
+      string dir = SetupTestDir(testName);
+      JObject optionsJ = SetupJSON(dir, testName);
+
+      SimulationEngine.Options_cur options = optionsJ.ToObject<SimulationEngine.Options_cur>();
+      options.inpfile = MainTestDir() + ModelFolder() + "CoupledSimWebSocketTest.emrald";
+      options.runct = 6;
+      options.seed = 1;
+      options.threads = 2;
+      options.clearThreadTemps = true;
+      options.variables = new List<string> { "TridiumVal" };
+      options.couplingInfo = new CouplingData { couplingType = CouplingType.XMPP };
+
+      var testRun = new JSONRun(options);
+      string res = await testRun.RunSim();
+      Assert.Contains("XMPP coupling does not support multithreading", res);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
