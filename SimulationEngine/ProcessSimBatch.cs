@@ -29,8 +29,8 @@ using XmppMessageServer;
 namespace SimulationEngine
 {
   public delegate void TProgressCallBack(TimeSpan runTime, int runCnt, bool finalValOnly, int? threadNum);
-    
-  public class FailedItems 
+
+  public class FailedItems
   {
     public Dictionary<MyBitArray, int> compFailSets = new Dictionary<MyBitArray, int>();
 
@@ -60,9 +60,9 @@ namespace SimulationEngine
 
     public void CombineFailSet(FailedItems addSet)
     {
-      foreach(var bs in addSet.compFailSets)
+      foreach (var bs in addSet.compFailSets)
       {
-        if(this.compFailSets.ContainsKey(bs.Key))
+        if (this.compFailSets.ContainsKey(bs.Key))
           compFailSets[bs.Key] = compFailSets[bs.Key] + bs.Value;
         else
           compFailSets.Add(bs.Key, bs.Value);
@@ -73,10 +73,10 @@ namespace SimulationEngine
     {
       List<Tuple<int[], int>> retList = new List<Tuple<int[], int>>();
 
-      foreach(KeyValuePair<MyBitArray, int> curSet in compFailSets)
+      foreach (KeyValuePair<MyBitArray, int> curSet in compFailSets)
       {
         int[] idList = new int[curSet.Key.Count];
-        
+
         curSet.Key.CopyTo(idList, curSet.Key.Length);
 
         retList.Add(Tuple.Create(idList, curSet.Value));
@@ -116,7 +116,7 @@ namespace SimulationEngine
 
     // Identifier shared by all threads in this batch/run instance.
     private readonly string _runInstanceId;
-    
+
 
 
     //public Dictionary<string, double> variableVals { get { return _variableVals; } }
@@ -134,9 +134,9 @@ namespace SimulationEngine
     public TimeSpan runtime = TimeSpan.FromMilliseconds(0);
     private string _error = "";
     public string error { get { return _error; } set { _error = value; } }
-    public int? threadNum { get { return _threadNum; }  }
+    public int? threadNum { get { return _threadNum; } }
     public int numRuns { get { return _numRuns; } }
-    public bool tempThreadFilesWriten { get {  return _tempThreadFilesWriten; } }
+    public bool tempThreadFilesWriten { get { return _tempThreadFilesWriten; } }
     //Ext sim resource name to the connection ID this batch's coupler was given, null if not coupled or not a WebSocket coupling
     public IReadOnlyDictionary<string, Guid> extSimConnectionIDs { get { return _extSimConnectionIDs; } }
     //Variable values recorded by this batch only (key state -> variable -> run index -> value), copied before any
@@ -190,7 +190,7 @@ namespace SimulationEngine
           {
             allConnected = false;
             if (extSim.timeout < (DateTime.Now - timer).TotalSeconds)
-              return false;   
+              return false;
           }
         }
       }
@@ -238,7 +238,7 @@ namespace SimulationEngine
         return;
       }
 
-      if (runIdx == (ConfigData.debugRunEnd+1))
+      if (runIdx == (ConfigData.debugRunEnd + 1))
       {
         foreach (var rule in LogManager.Configuration.LoggingRules)
         {
@@ -249,7 +249,7 @@ namespace SimulationEngine
           }
         }
         LogManager.ReconfigExistingLoggers();
-      }     
+      }
     }
 
     public void SetupBatch(int numRuns, bool logFailedComps = false)
@@ -320,17 +320,17 @@ namespace SimulationEngine
           _error = "Failed to prep for Multi Threading: " + e.Message;
         }
       }
-      
+
 
       //if there were any xmpp connections specified in the perams not set by the user, connect here
       if (!AutoConnectExtSim())
       {
         this._error = "Failed to connect to external simulation.";
-        logger.Error(this.error); 
+        logger.Error(this.error);
       }
 
       //Reassign any initial variable values specified by the user.
-      foreach(var v in initVarVals)
+      foreach (var v in initVarVals)
       {
         var varItem = this._lists.allVariables.FindByName(v.Key);
         if (varItem == null)
@@ -360,7 +360,7 @@ namespace SimulationEngine
       int curI = 0;
       if (_pathResultsInterval < 1)
         _pathResultsInterval = _numRuns;
-     
+
       try
       {
         _lists.allVariables.ReInitAll();
@@ -395,7 +395,7 @@ namespace SimulationEngine
 
           curI = i;
           if (_stop)
-            break;          
+            break;
 
           //Run the simulation and get final states
           List<int> finalStates = trackSim.StartTracker();
@@ -468,7 +468,7 @@ namespace SimulationEngine
                 }
               }
             }
-          
+
             foreach (var v in _lists.allVariables.Values)
             {
               //save cumulativeStats for numeric types
@@ -487,7 +487,7 @@ namespace SimulationEngine
             }
           }
 
-          
+
           //When to write results so user gets and update every second. 
           if (((stopWatch.Elapsed - resTime) > TimeSpan.FromSeconds(1)) && (i > 0))
           {
@@ -512,8 +512,8 @@ namespace SimulationEngine
         //send message to all ext sims to terminate
         trackSim.SendExtSimTerminate();
       }
-      catch(Exception e)
-      {        
+      catch (Exception e)
+      {
         _error = "Exception - " + e.Message;
         if (e.InnerException != null)
         {
@@ -545,7 +545,7 @@ namespace SimulationEngine
       _readWriteLock.EnterWriteLock();
       try
       {
-        if(File.Exists(path))
+        if (File.Exists(path))
         {
           bool deleted = false;
           int failes = 0;
@@ -560,13 +560,13 @@ namespace SimulationEngine
             {
               ++failes;
               Thread.Sleep(10);
-            };
+            }
           }
         }
 
         if (File.Exists(path))
         {
-          throw new Exception("Write to \"" + path + "\" failed because file is locked"); 
+          throw new Exception("Write to \"" + path + "\" failed because file is locked");
         }
 
         // Append text to the file
@@ -617,7 +617,7 @@ namespace SimulationEngine
           resultObj.numRuns = curIdx;
           resultObj.CalcStats();
           Dictionary<string, int> inStateCnts = new Dictionary<string, int>();
-          
+
           foreach (var keyS in resultObj.keyStates)
           {
             // Copy variable values for this key state from _variableVals instead of aliasing
@@ -637,7 +637,7 @@ namespace SimulationEngine
           }
 
           string output = JsonConvert.SerializeObject(resultObj, Formatting.Indented);
-          
+
           WriteToFileThreadSafe(_jsonResultPaths, output);
 
           //set up the sankey file to view results if not a thread one.
@@ -661,7 +661,7 @@ namespace SimulationEngine
 
             string exeLoc = Directory.GetParent(Assembly.GetExecutingAssembly().Location).FullName;
 
-            File.Copy(CommonFunctions.NormalizeGetFullPath(CommonFunctions.NormalizeCombine( exeLoc, @"./sankey/emrald-sankey-timeline.html")), Path.Combine(tempLoc, @"emrald-sankey-timeline.html"));
+            File.Copy(CommonFunctions.NormalizeGetFullPath(CommonFunctions.NormalizeCombine(exeLoc, @"./sankey/emrald-sankey-timeline.html")), Path.Combine(tempLoc, @"emrald-sankey-timeline.html"));
             File.Copy(CommonFunctions.NormalizeGetFullPath(CommonFunctions.NormalizeCombine(exeLoc, @"./sankey/emrald-sankey-timeline.js")), Path.Combine(tempLoc, @"emrald-sankey-timeline.js"));
           }
         }
@@ -732,7 +732,7 @@ namespace SimulationEngine
     //  //depths[curRes.name] -= 1;
     //}
 
-    
+
 
     private void LogResults(TimeSpan runTime, int runCnt, bool logFailedComps, int threadCnt = 1) //set maxThreadNum if loging combined thread results
     {
@@ -749,130 +749,128 @@ namespace SimulationEngine
       System.IO.File.WriteAllText(_resultFile, "Simulation = " + this._lists.name + Environment.NewLine);
       //lock (_fileLock) should not be needed because each tread writes to it own temp file location
       //{
-        using (StreamWriter streamwriter = File.AppendText(_resultFile))
+      using (StreamWriter streamwriter = File.AppendText(_resultFile))
+      {
+        streamwriter.WriteLine("Runtime = " + runTime.ToString(@"dd\.hh\:mm\:ss") + Environment.NewLine + "Runs = " + runCnt.ToString() + " of " + _numRuns.ToString());
+        if (keyPaths.Count > 0)
         {
-          streamwriter.WriteLine("Runtime = " + runTime.ToString(@"dd\.hh\:mm\:ss") + Environment.NewLine + "Runs = " + runCnt.ToString() + " of " + _numRuns.ToString());
-          if (keyPaths.Count > 0)
+          foreach (var item in keyPaths)
           {
-            foreach (var item in keyPaths)
+            streamwriter.WriteLine(Environment.NewLine + item.Key + " Occurred " + item.Value.count.ToString() + " times, Probability =" + (item.Value.count / (double)runCnt).ToString() +
+              ", MeanTime = " + item.Value.timeMean.ToString(@"dd\.hh\:mm\:ss") + " +/- " + item.Value.timeStdDeviation.ToString(@"dd\.hh\:mm\:ss\.ff"));
+            //write the failed components and times.
+            if (logFailedComps && keyFailedItems.ContainsKey(item.Key))
             {
-              streamwriter.WriteLine(Environment.NewLine + item.Key + " Occurred " + item.Value.count.ToString() + " times, Probability =" + (item.Value.count / (double)runCnt).ToString() +
-                ", MeanTime = " + item.Value.timeMean.ToString(@"dd\.hh\:mm\:ss") + " +/- " + item.Value.timeStdDeviation.ToString(@"dd\.hh\:mm\:ss\.ff"));
-              //write the failed components and times.
-              if (logFailedComps && keyFailedItems.ContainsKey(item.Key))
+              foreach (var cs in keyFailedItems[item.Key].compFailSets)
               {
-                foreach (var cs in keyFailedItems[item.Key].compFailSets)
+                int[] ids = cs.Key.Get1sIndexArray();
+                List<string> names = new List<String>();
+                foreach (int id in ids)
                 {
-                  int[] ids = cs.Key.Get1sIndexArray();
-                  List<string> names = new List<String>();
-                  foreach (int id in ids)
-                  {
-                    names.Add(_lists.allStates[id].name);
-                  }
-                  names.Sort();
-                  double csPercent = ((double)cs.Value / item.Value.count) * 100;
-
-                  string csLine = "(" + cs.Value.ToString() + ")[" + csPercent.ToString("N3") + "%]" + string.Join(", ", names);
-
-                  streamwriter.WriteLine(csLine);
+                  names.Add(_lists.allStates[id].name);
                 }
+                names.Sort();
+                double csPercent = ((double)cs.Value / item.Value.count) * 100;
+
+                string csLine = "(" + cs.Value.ToString() + ")[" + csPercent.ToString("N3") + "%]" + string.Join(", ", names);
+
+                streamwriter.WriteLine(csLine);
               }
-              Dictionary<string, Dictionary<string, string>> varDict;
-              if (_variableVals.TryGetValue(item.Key, out varDict))
+            }
+            Dictionary<string, Dictionary<string, string>> varDict;
+            if (_variableVals.TryGetValue(item.Key, out varDict))
+            {
+              streamwriter.WriteLine("- Variable Values - ");
+              //write the name of each variable for header
+              string varNames = "Run Idx, " + string.Join(", ", varDict.Keys.ToList());
+              streamwriter.WriteLine(varNames);
+
+              for (int row = 1; row <= runCnt; row++) //start number at 1
               {
-                streamwriter.WriteLine("- Variable Values - ");
-                //write the name of each variable for header
-                string varNames = "Run Idx, " + string.Join(", ", varDict.Keys.ToList());
-                streamwriter.WriteLine(varNames);
-
-                for (int row = 1; row <= runCnt; row++) //start number at 1
+                //look for added results from other threads in X.x or RunNum.thread syntax
+                for (int threadNum = 0; threadNum < threadCnt; threadNum++)
                 {
-                  //look for added results from other threads in X.x or RunNum.thread syntax
-                  for (int threadNum = 0; threadNum < threadCnt; threadNum++)
+
+                  string key = (row).ToString();
+
+                  //thread output is normal output of 1,2,3,4, other threads are 1.1, 2.1, 3.1 ... 1.2, 2.2, 3.2 ...
+                  if (threadNum > 0)
+                    key = key + "." + (threadNum).ToString();
+
+                  bool hasRunValue = false;
+                  string varValues = key;
+                  foreach (var varValItem in varDict.Values)
                   {
-
-                    string key = (row).ToString();
-
-                    //thread output is normal output of 1,2,3,4, other threads are 1.1, 2.1, 3.1 ... 1.2, 2.2, 3.2 ...
-                    if (threadNum > 0)
-                      key = key + "." + (threadNum).ToString();
-
-                    bool hasRunValue = false;
-                    string varValues = key;
-                    foreach (var varValItem in varDict.Values)
+                    //get the value for each variable in a row if has a value
+                    if (varValItem.ContainsKey(key))
                     {
-                      //get the value for each variable in a row if has a value
-                      if (varValItem.ContainsKey(key))
-                      {
-                        varValues = varValues + ", " + varValItem[key];
-                        hasRunValue = true;
-                      }
+                      varValues = varValues + ", " + varValItem[key];
+                      hasRunValue = true;
                     }
-
-                    if (hasRunValue)
-                      streamwriter.WriteLine(varValues);
                   }
+
+                  if (hasRunValue)
+                    streamwriter.WriteLine(varValues);
                 }
               }
             }
           }
         }
+      }
       //}
     }
 
     public List<string> GetVarValues(List<string> varNames, bool finalLog = false)
     {
-      List<string> retVals = new List<string>();
+      List<string> retVals = [];
       //lock (_fileLock) //lock for threading should not be needed because each tread writes to it own temp file location
       //{
-        
+
+      if (finalLog)
+      {
+        File.AppendAllText(_resultFile, "---------------------------" + Environment.NewLine, Encoding.UTF8);
+        File.AppendAllText(_resultFile, "- End Sim Variable Values -" + Environment.NewLine, Encoding.UTF8);
+        File.AppendAllText(_resultFile, "---------------------------" + Environment.NewLine, Encoding.UTF8);
+      }
+
+      foreach (string name in varNames)
+      {
+        string val = _lists.allVariables.FindByName(name).strValue;
+        retVals.Add(val);
+
         if (finalLog)
         {
-          File.AppendAllText(_resultFile, "---------------------------" + Environment.NewLine, Encoding.UTF8);
-          File.AppendAllText(_resultFile, "- End Sim Variable Values -" + Environment.NewLine, Encoding.UTF8);
-          File.AppendAllText(_resultFile, "---------------------------" + Environment.NewLine, Encoding.UTF8);
-        }
 
-        foreach (string name in varNames)
-        {
-          SimVariable v = _lists.allVariables.FindByName(name);
-
-          string val = _lists.allVariables.FindByName(name).strValue;
-          retVals.Add(val);
-
-          if (finalLog)
+          List<double> values;
+          if (finalVarValueList.TryGetValue(name, out values))
           {
-
-            List<double> values;
-            if (finalVarValueList.TryGetValue(name, out values))
+            //get the sum, average and std dev of the variable.
+            double sum = values.Sum();
+            double mean = sum / values.Count;
+            string stdToReport = "N/A";
+            if (values.Count > 1)
             {
-              //get the sum, average and std dev of the variable.
-              double sum = values.Sum();
-              double mean = sum / values.Count;
-              double std = 0;
-              if (values.Count > 0)
+              double sumDiffSq = 0; //sum of difference squared;
+              foreach (double t in values)
               {
-                double sumDiffSq = 0; //sum of difference squared;
-                foreach (double t in values)
-                {
-                  sumDiffSq += Math.Pow(((t) - mean), 2);
-                }
-
-                //calc variance   
-                double variance = sumDiffSq / (values.Count - 1);
-                std = Math.Sqrt(variance); //return square root of variance
+                sumDiffSq += Math.Pow(t - mean, 2);
               }
 
-              File.AppendAllText(_resultFile, name + " Total = " + sum.ToString() + Environment.NewLine, Encoding.UTF8);
-              File.AppendAllText(_resultFile, name + " Mean = " + mean.ToString() + Environment.NewLine, Encoding.UTF8);
-              File.AppendAllText(_resultFile, name + " Standard Deviation = +/- " + std.ToString() + Environment.NewLine, Encoding.UTF8);
+              //calc variance   
+              double variance = sumDiffSq / (values.Count - 1);
+              stdToReport = Math.Sqrt(variance).ToString();
             }
-            else
-            {
-              File.AppendAllText(_resultFile, name + " = " + val.ToString() + Environment.NewLine, Encoding.UTF8);
-            }
+
+            File.AppendAllText(_resultFile, $"{name} Total = {sum}{Environment.NewLine}", Encoding.UTF8);
+            File.AppendAllText(_resultFile, $"{name} Mean = {mean}{Environment.NewLine}", Encoding.UTF8);
+            File.AppendAllText(_resultFile, $"{name} Standard Deviation = +/- {stdToReport}{Environment.NewLine}", Encoding.UTF8);
+          }
+          else
+          {
+            File.AppendAllText(_resultFile, $"{name} = {val}{Environment.NewLine}", Encoding.UTF8);
           }
         }
+      }
       //}
       return retVals;
     }
