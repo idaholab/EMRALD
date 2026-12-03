@@ -87,6 +87,37 @@ namespace SysAndRegressionTesting
     }
 
     [Fact]
+    [Description("Test that negative distribution samples are clamped to zero in a full run, so an event never occurs before the state it leaves was entered and time never moves backwards.")]
+    public async Task DistEvent_NegativeSampleClamp()
+    {
+      string testName = GetCurrentMethodName(); //function name must match the name of the test model and saved in the models folder.
+
+      //Setup directory for unit test
+      string dir = SetupTestDir(testName);
+      //initial options, and optional results to save/test
+      JObject optionsJ = SetupJSON(dir, testName, true);
+
+      //Failed is entered at 10 h, then RepairDist is Normal(2 h, 2 h) with no Minimum so about 16% of samples are negative.
+      optionsJ["inpfile"] = MainTestDir() + ModelFolder() + testName + ".emrald";
+      optionsJ["runct"] = 1000;
+      JSONRun testRun = new JSONRun(optionsJ.ToString());
+      //fails if PopNextTimeEvent throws because time would move backwards.
+      Assert.True(await TestRunSim(testRun));
+
+      //Check the results directly; this is a pass/fail property so there is no compare file.
+      JObject results = JObject.Parse(File.ReadAllText((string)optionsJ["jsonRes"]));
+      JToken repaired = results["keyStates"].First(ks => (string)ks["name"] == "Repaired");
+
+      //every run must reach Repaired, and never before Failed was entered at 10 h.
+      Assert.Equal(1000, (int)repaired["count"]);
+      TimeSpan timeMin = TimeSpan.Parse((string)repaired["timeMin"]);
+      Assert.True(timeMin >= TimeSpan.FromHours(10), "Repaired entered before Failed: " + timeMin);
+
+      //negative samples are clamped to zero rather than avoided, so some runs repair at exactly 10 h.
+      Assert.Equal(TimeSpan.FromHours(10), timeMin);
+    }
+
+    [Fact]
     [Description("Test that the normal distribution event using variables gives the correct statistics with multiple runs of the model.")]
 
     public async Task DistEvent_Normal_Vars()

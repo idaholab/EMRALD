@@ -5,6 +5,7 @@ import type {
   TimeVariableUnit,
 } from '@/types/EMRALD_Model';
 import {
+  Alert,
   Box,
   Checkbox,
   FormControlLabel,
@@ -15,7 +16,7 @@ import {
   TableContainer,
   TextField,
 } from '@mui/material';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { SelectComponent } from '@/components/common';
 import {
   StyledTableCell,
@@ -26,20 +27,16 @@ import { appData } from '@/hooks/useAppData';
 type DistributionType = Required<Action>['distType'];
 
 const distConfig: Record<DistributionType, string[]> = {
-  dtNormal: ['Mean', 'Standard Deviation'],
-  dtExponential: ['Rate'],
-  dtWeibull: ['Shape', 'Scale'],
-  dtLogNormal: ['Mean', 'Standard Deviation'],
-  dtUniform: [],
-  dtTriangular: ['Peak'],
-  dtGamma: ['Shape', 'Rate'],
-  dtGompertz: ['Shape', 'Scale'],
-  dtBeta: [],
+  dtNormal: ['Mean', 'Standard Deviation', 'Minimum', 'Maximum'],
+  dtExponential: ['Rate', 'Minimum', 'Maximum'],
+  dtWeibull: ['Shape', 'Scale', 'Minimum', 'Maximum'],
+  dtLogNormal: ['Mean', 'Standard Deviation', 'Minimum', 'Maximum'],
+  dtUniform: ['Minimum', 'Maximum'],
+  dtTriangular: ['Peak', 'Minimum', 'Maximum'],
+  dtGamma: ['Shape', 'Rate', 'Minimum', 'Maximum'],
+  dtGompertz: ['Shape', 'Scale', 'Minimum', 'Maximum'],
+  dtBeta: ['Minimum', 'Maximum'],
 };
-
-export function getRowsForDistType(type: DistributionType) {
-  return [...distConfig[type], 'Minimum', 'Maximum'];
-}
 
 function getSuffix(
   distType: DistributionType | undefined,
@@ -55,6 +52,12 @@ function getSuffix(
 }
 
 type RowType = Record<string, EventDistributionParameter | undefined>;
+
+const numberPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/;
+
+// Keys added to invalidValues for cross-field rules; not parameter names.
+const rangeErrorKey = 'MinimumMaximumRange';
+const minNegativeErrorKey = 'MinimumNegative';
 
 interface DistributionFieldsProps {
   distType: DistributionType | undefined;
@@ -141,13 +144,76 @@ export const DistributionFields: React.FC<DistributionFieldsProps> = ({
     onVariableChecked?.(variableChecked);
   }, [variableChecked, onVariableChecked]);
 
-  const rowsToDisplay = getRowsForDistType(distType ?? 'dtNormal');
+  const rowsToDisplay = distConfig[distType ?? 'dtNormal'];
+
+  // Number of table columns, so a full-width info row can span all of them
+  const infoColSpan = 2 + (showTimeRate ? 1 : 0) + (showVariableColumn ? 1 : 0);
+
+  // Minimum must not exceed Maximum. Only checked when both are literal numbers (not variables).
+  const getLiteralNumber = (row: string): number | undefined => {
+    const r = allRows[row];
+    if (!r || r.useVariable || !numberPattern.test(String(r.value))) {
+      return undefined;
+    }
+    return Number(r.value);
+  };
+  const minValue = getLiteralNumber('Minimum');
+  const maxValue = getLiteralNumber('Maximum');
+  const rangeInvalid
+    = minValue !== undefined && maxValue !== undefined && minValue > maxValue;
+  const minNegative = minValue !== undefined && minValue < 0;
+
+  // Track the range errors in invalidValues so they block saving like other invalid values.
+  // invalidValues is also in the deps because handleDistTypeChange replaces the whole set.
+  useEffect(() => {
+    const checks: [string, boolean][] = [
+      [rangeErrorKey, rangeInvalid],
+      [minNegativeErrorKey, minNegative],
+    ];
+    if (checks.some(([key, invalid]) => invalidValues.has(key) !== invalid)) {
+      setInvalidValues(prev => {
+        const next = new Set(prev);
+        for (const [key, invalid] of checks) {
+          if (invalid) {
+            next.add(key);
+          } else {
+            next.delete(key);
+          }
+        }
+        return next;
+      });
+    }
+  }, [rangeInvalid, minNegative, invalidValues, setInvalidValues]);
+
+  // Informative messages for invalid input fields, indexed to match rowsToDisplay.
+  // invalidValues is still what prevents saving; this only describes why a row is invalid.
+  // The message is based on the current text rather than invalidValues alone, because a value
+  // typed into the field stays a string (and in invalidValues) until handleBlur converts it.
+  const errors = rowsToDisplay.map(row => {
+    const value = allRows[row]?.value;
+    if (invalidValues.has(row) && !numberPattern.test(String(value ?? ''))) {
+      if (value === undefined || String(value).trim() === '') {
+        return `${row} is required`;
+      }
+      return `${row} must be a number`;
+    }
+    if (minNegative && row === 'Minimum') {
+      return 'Minimum must be greater than or equal to 0';
+    }
+    if (rangeInvalid && row === 'Minimum') {
+      return 'Minimum must be less than or equal to Maximum';
+    }
+    if (rangeInvalid && row === 'Maximum') {
+      return 'Maximum must be greater than or equal to Minimum';
+    }
+    return undefined;
+  });
 
   const handleDistTypeChange = (newDistType: DistributionType) => {
     setDistType(newDistType);
     setInvalidValues(() => {
       const newInvalidValues = new Set<string>();
-      for (const row of getRowsForDistType(newDistType)) {
+      for (const row of distConfig[newDistType]) {
         if (typeof allRows[row]?.value !== 'number') {
           newInvalidValues.add(row);
         }
@@ -219,7 +285,7 @@ export const DistributionFields: React.FC<DistributionFieldsProps> = ({
   };
 
   const handleBlur = (row: string, value: string) => {
-    if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/.test(value)) {
+    if (numberPattern.test(value)) {
       setInvalidValues(prev => {
         const next = new Set(prev);
         next.delete(row);
@@ -297,84 +363,102 @@ export const DistributionFields: React.FC<DistributionFieldsProps> = ({
       <TableContainer component={Paper}>
         <Table>
           <TableBody>
-            {rowsToDisplay.map(row => (
-              <StyledTableRow key={row}>
-                <StyledTableCell>
-                  {row} {getSuffix(distType, row)}
-                </StyledTableCell>
-                <StyledTableCell>
-                  {allRows[row]?.useVariable ? (
-                    <SelectComponent
-                      label="Variable"
-                      value={allRows[row].variable ?? ''}
-                      setValue={value => {
-                        setParameterVariable(value, row);
-                      }}
-                    >
-                      {appData.value.VariableList.map((variable, idx) => (
-                        <MenuItem key={idx} value={variable.name}>
-                          {variable.name}
-                        </MenuItem>
-                      ))}
-                    </SelectComponent>
-                  ) : (
-                    <TextField
-                      value={allRows[row]?.value ?? ''}
-                      onChange={e => {
-                        handleChange(row, e.target.value);
-                      }}
-                      onBlur={e => {
-                        handleBlur(row, e.target.value);
-                      }}
-                      size="small"
-                      label={row}
-                      type="text"
-                      error={invalidValues.has(row)}
-                      helperText={invalidValues.has(row) ? 'Invalid value' : ''}
-                    />
-                  )}
-                </StyledTableCell>
-                {showTimeRate && (
+            {rowsToDisplay.map((row, i) => (
+              <Fragment key={row}>
+                <StyledTableRow>
                   <StyledTableCell>
-                    {!row.includes('Shape') && (
+                    {row} {getSuffix(distType, row)}
+                  </StyledTableCell>
+                  <StyledTableCell>
+                    {allRows[row]?.useVariable ? (
                       <SelectComponent
-                        label="Time Rate"
-                        value={
-                          allRows[row]?.timeRate
-                          ?? ('default' as TimeVariableUnit)
-                        }
+                        label="Variable"
+                        value={allRows[row].variable ?? ''}
                         setValue={value => {
-                          handleRateChange(row, value);
+                          setParameterVariable(value, row);
                         }}
-                        sx={{ mt: 0 }}
                       >
-                        <MenuItem value="default">Default</MenuItem>
-                        <MenuItem value="trSeconds">Second</MenuItem>
-                        <MenuItem value="trMinutes">Minute</MenuItem>
-                        <MenuItem value="trHours">Hour</MenuItem>
-                        <MenuItem value="trDays">Day</MenuItem>
-                        <MenuItem value="trYears">Year</MenuItem>
+                        {appData.value.VariableList.filter(
+                          variable =>
+                            variable.type === 'int'
+                            || variable.type === 'double',
+                        ).map((variable, idx) => (
+                          <MenuItem key={idx} value={variable.name}>
+                            {variable.name}
+                          </MenuItem>
+                        ))}
                       </SelectComponent>
+                    ) : (
+                      <TextField
+                        value={allRows[row]?.value ?? ''}
+                        onChange={e => {
+                          handleChange(row, e.target.value);
+                        }}
+                        onBlur={e => {
+                          handleBlur(row, e.target.value);
+                        }}
+                        size="small"
+                        label={row}
+                        type="text"
+                        error={errors[i] !== undefined}
+                        helperText={errors[i]}
+                      />
                     )}
                   </StyledTableCell>
-                )}
-                {showVariableColumn && (
-                  <StyledTableCell>
-                    <FormControlLabel
-                      label="Use Variable"
-                      value={allRows[row]?.useVariable ?? false}
-                      control={
-                        <Checkbox
-                          checked={allRows[row]?.useVariable ?? false}
-                          onChange={e => {
-                            handleUseVariableChange(e.target.checked, row);
+                  {showTimeRate && (
+                    <StyledTableCell>
+                      {!row.includes('Shape') && (
+                        <SelectComponent
+                          label="Time Rate"
+                          value={
+                            allRows[row]?.timeRate
+                            ?? ('default' as TimeVariableUnit)
+                          }
+                          setValue={value => {
+                            handleRateChange(row, value);
                           }}
-                        />
-                      }
-                    />
-                  </StyledTableCell>
+                          sx={{ mt: 0 }}
+                        >
+                          <MenuItem value="default">Default</MenuItem>
+                          <MenuItem value="trSeconds">Second</MenuItem>
+                          <MenuItem value="trMinutes">Minute</MenuItem>
+                          <MenuItem value="trHours">Hour</MenuItem>
+                          <MenuItem value="trDays">Day</MenuItem>
+                          <MenuItem value="trYears">Year</MenuItem>
+                        </SelectComponent>
+                      )}
+                    </StyledTableCell>
+                  )}
+                  {showVariableColumn && (
+                    <StyledTableCell>
+                      <FormControlLabel
+                        label="Use Variable"
+                        value={allRows[row]?.useVariable ?? false}
+                        control={
+                          <Checkbox
+                            checked={allRows[row]?.useVariable ?? false}
+                            onChange={e => {
+                              handleUseVariableChange(e.target.checked, row);
+                            }}
+                          />
+                        }
+                      />
+                    </StyledTableCell>
+                  )}
+                </StyledTableRow>
+                {row === 'Minimum' && allRows[row]?.useVariable && (
+                  <StyledTableRow>
+                    <StyledTableCell colSpan={infoColSpan}>
+                      <Alert severity="info">
+                        When using a variable minimum, if the variable value is
+                        less than zero, the minimum will be treated as zero.
+                        This may cause unexpected behavior, please verify that
+                        the variable cannot be less than zero.
+                      </Alert>
+                    </StyledTableCell>
+                  </StyledTableRow>
                 )}
-              </StyledTableRow>
+              </Fragment>
             ))}
           </TableBody>
         </Table>

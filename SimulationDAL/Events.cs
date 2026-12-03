@@ -222,24 +222,24 @@ namespace SimulationDAL
         this.evalEvOnStateEntry = this.ifInState; //default to true if using ifInState flag.
       }
 
-        //Now Done in LoadOBjLinks()
-        ////load the Trigger States.
-        //if (dynObj.triggerStates != null)
-        //{
-        //  this.relatedIDs.Clear();
-        //  foreach (dynamic stateName in dynObj.triggerStates)
-        //  {
-        //    State trigState = lists.allStates.FindByName(stateName);
-        //    if (trigState == null)
-        //    {
-        //      throw new Exception("Could not find State - " + stateName + ", to add as a trigger state");
-        //    }
+      //Now Done in LoadOBjLinks()
+      ////load the Trigger States.
+      //if (dynObj.triggerStates != null)
+      //{
+      //  this.relatedIDs.Clear();
+      //  foreach (dynamic stateName in dynObj.triggerStates)
+      //  {
+      //    State trigState = lists.allStates.FindByName(stateName);
+      //    if (trigState == null)
+      //    {
+      //      throw new Exception("Could not find State - " + stateName + ", to add as a trigger state");
+      //    }
 
-        //    this.relatedIDs.Add(trigState.id);
-        //  }
-        //}
+      //    this.relatedIDs.Add(trigState.id);
+      //  }
+      //}
 
-        processed = true;
+      processed = true;
       return true;
     }
 
@@ -357,7 +357,7 @@ namespace SimulationDAL
     public bool triggerOnFalse = false;
     private LogicNode logicTop = null!;
     private Dictionary<int, bool?> lastEvalVal = new Dictionary<int, bool?>(); //what value did the tree have last time it was evaluated for the given state (hash is state ID)
-    
+
     protected override EnEventType GetEvType() { return EnEventType.etComponentLogic; }
 
     public ComponentLogicEvent() : base("") { }
@@ -511,7 +511,7 @@ namespace SimulationDAL
 
     // Compile-time resolved user vars (see SimulationDAL.ResolvedUserVar).
     private List<ResolvedUserVar> resolvedUserVars = new List<ResolvedUserVar>();
-    
+
     public EvalVarEvent() : base("")
     {
       compiledComp = new ScriptEngine(ScriptEngine.Languages.CSharp);
@@ -550,7 +550,7 @@ namespace SimulationDAL
         }
         varNames = varNames.TrimStart(',');
       }
-      
+
 
       string retStr = null!;
       retStr = retStr + "\"varNames\": [" + varNames + "]," + Environment.NewLine;
@@ -767,7 +767,7 @@ namespace SimulationDAL
     public void UpdatePathRefs(string oldRef, string newRef, string modelPath)
     {
       //find the file references in the code and look for a match of the oldRef and replace.
-     if (!modelPath.EndsWith(@"\"))
+      if (!modelPath.EndsWith(@"\"))
         modelPath += @"\";
 
       newRef = CommonFunctions.NormalizeGetFullPath(Path.Combine(modelPath + newRef));
@@ -896,21 +896,21 @@ namespace SimulationDAL
       {
         case SimEventType.etCompEv: //works just like a eval var event
           return (evTypes.ContainsValue(SimEventType.etCompEv) && base.EventTriggered(curStates, otherData, curSimTime, start3DTime, nextEvTime, initialEval, runIdx));
-         
+
 
         case SimEventType.etEndSim:
           return evTypes.ContainsValue(SimEventType.etEndSim);
-          
+
 
         case SimEventType.etPing:
           return evTypes.ContainsValue(SimEventType.etPing);
-          
+
 
         default:
           NLog.Logger logger = NLog.LogManager.GetLogger("logfile");
           logger.Info("Error = externalSim event type not allowed " + extEventType.ToString());
           break;
-          
+
       }
 
       return false;
@@ -967,7 +967,7 @@ namespace SimulationDAL
     public override bool DeserializeDerived(object obj, bool wrapped, EmraldModel lists, bool useGivenIDs)
     {
       dynamic dynObj = (dynamic)obj;
-      
+
       if (!base.DeserializeDerived((object)dynObj, false, lists, useGivenIDs))
         return false;
 
@@ -1035,8 +1035,8 @@ namespace SimulationDAL
       {
         retStr = retStr +
           "\"time\":\"" + XmlConvert.ToString(this.time) + "\"," + Environment.NewLine +
-          "\"useVariable\": false," + Environment.NewLine; 
-          
+          "\"useVariable\": false," + Environment.NewLine;
+
       }
       else
       {
@@ -1044,7 +1044,7 @@ namespace SimulationDAL
           "\"time\":\"" + timeVariable.name + "\"," + Environment.NewLine +
           "\"useVariable\": true, " + Environment.NewLine +
           "\"timeVariableUnit\":\"" + this.timerVariableUnit.ToString() + "\"," + Environment.NewLine +
-          "\"onVarChange\":\"" + this.onVarChange.ToString() + "\"," + Environment.NewLine ;
+          "\"onVarChange\":\"" + this.onVarChange.ToString() + "\"," + Environment.NewLine;
 
       }
 
@@ -1070,11 +1070,11 @@ namespace SimulationDAL
       lists.allEvents.Add(this, false);
 
       if (EnEventType.etTimer != (EnEventType)Enum.Parse(typeof(EnEventType), (string)dynObj.evType, true))
-        throw new Exception("event types do not match, cannot change the type once an item is created!");      
+        throw new Exception("event types do not match, cannot change the type once an item is created!");
 
       if ((dynObj.useVariable != null) && (bool)dynObj.useVariable)
       {
-        if(dynObj.timeVariableUnit == null)
+        if (dynObj.timeVariableUnit == null)
           throw new Exception("No Time Unit 'timeVariable' defined for timer event using a variable.");
         try
         {
@@ -1093,7 +1093,7 @@ namespace SimulationDAL
         {
           onVarChange = EnOnChangeTask.ocIgnore;
         }
-      }   
+      }
       else
       {
         string timeStr = (string)dynObj.time;
@@ -1127,15 +1127,15 @@ namespace SimulationDAL
       {
         try
         {
-          this.timeVariable = lists.allVariables.FindByName((string)dynObj.time); 
-          this.AddRelatedItem(this.timeVariable.id);  
+          this.timeVariable = lists.allVariables.FindByName((string)dynObj.time);
+          this.AddRelatedItem(this.timeVariable.id);
         }
         catch
         {
           throw new Exception("Failed to find variable - " + (string)dynObj.time);
         }
       }
-     
+
       return true;
     }
 
@@ -1147,7 +1147,7 @@ namespace SimulationDAL
         retTime = Globals.NumberToTimeSpan(timeVariable.dblValue, timerVariableUnit);
       }
 
-      if(fromSimStart)
+      if (fromSimStart)
       {
         if (retTime > curTime)
           return (TimeSpan)retTime - curTime;
@@ -1200,7 +1200,7 @@ namespace SimulationDAL
     public TimeSpan timeRate = TimeSpan.FromDays(365.25);
     public TimeSpan compMissionTime = TimeSpan.FromHours(24);
     protected SimVariable lambdaVariable = null!;
-    
+
     protected override EnEventType GetEvType() { return EnEventType.etFailRate; }
 
     public FailProbEvent() : base("") { }
@@ -1215,7 +1215,7 @@ namespace SimulationDAL
     public override string GetDerivedJSON(EmraldModel lists)
     {
       string retStr = "\"lambdaTimeRate\":\"" + XmlConvert.ToString(this.timeRate) + "\"," + Environment.NewLine;// +
-                      //"\"missionTime\":\"" + XmlConvert.ToString(this.compMissionTime) + "\",";
+                                                                                                                 //"\"missionTime\":\"" + XmlConvert.ToString(this.compMissionTime) + "\",";
       if (lambdaVariable != null)
       {
         retStr = retStr +
@@ -1227,7 +1227,7 @@ namespace SimulationDAL
       {
         retStr = retStr +
           "\"useVariable\": false, " + Environment.NewLine +
-          "\"lambda\":" + this._lambda.ToString() + Environment.NewLine;          
+          "\"lambda\":" + this._lambda.ToString() + Environment.NewLine;
       }
 
       return retStr;
@@ -1252,9 +1252,9 @@ namespace SimulationDAL
       if (EnEventType.etFailRate != (EnEventType)Enum.Parse(typeof(EnEventType), (string)dynObj.evType, true))
         throw new Exception("event types do not match, cannot change the type once an item is created!");
 
-      
+
       this.timeRate = XmlConvert.ToTimeSpan((string)dynObj.lambdaTimeRate);
-      
+
       if ((dynObj.useVariable == null) || !(bool)dynObj.useVariable)
       {
         //use normal assigned lambda if not a variable
@@ -1292,7 +1292,7 @@ namespace SimulationDAL
         try
         {
           this.lambdaVariable = lists.allVariables.FindByName((string)dynObj.lambda);
-          this.AddRelatedItem(lambdaVariable.id);  
+          this.AddRelatedItem(lambdaVariable.id);
         }
         catch
         {
@@ -1443,7 +1443,14 @@ namespace SimulationDAL
 
     public override TimeSpan NextTime(TimeSpan curTime)
     {
-      double sampled = _dist.Sample(out EnTimeRate distTimeRate);
+      var logger = LogManager.GetLogger("logfile");
+      double sampled = _dist.Sample(out var distTimeRate);
+
+      if (sampled < 0)
+      {
+        logger.Warn($"Sampled distribution value for {_dist.distType} was clamped to zero!");
+        sampled = 0;
+      }
 
       TimeSpan sampledTime;
       try
@@ -1456,31 +1463,43 @@ namespace SimulationDAL
       }
       catch
       {
-        throw new Exception("Failed to set time for " + _dist.distType.ToString() + " - " + sampled);
+        throw new Exception($"Failed to set time for {_dist.distType} - {sampled}");
       }
 
       try
       {
-        if (_dist.TryGetParameter("Minimum", out double minVal, out EnTimeRate minRate))
+        var finalTime = sampledTime;
+        if (_dist.TryGetParameter("Minimum", out double minVal, out var minRate))
         {
-          TimeSpan minTime = Globals.NumberToTimeSpan(minVal, minRate);
+          var minTime = Globals.NumberToTimeSpan(minVal, minRate);
           if (sampledTime < minTime)
-            return minTime;
+          {
+            finalTime = minTime;
+          }
         }
 
-        if (_dist.TryGetParameter("Maximum", out double maxVal, out EnTimeRate maxRate))
+        if (_dist.TryGetParameter("Maximum", out double maxVal, out var maxRate))
         {
-          TimeSpan maxTime = Globals.NumberToTimeSpan(maxVal, maxRate);
+          var maxTime = Globals.NumberToTimeSpan(maxVal, maxRate);
           if (sampledTime > maxTime)
-            return maxTime;
+          {
+            finalTime = maxTime;
+          }
         }
+
+        var zero = Globals.NumberToTimeSpan(0, distTimeRate);
+        if (finalTime < zero)
+        {
+          // TODO - This probably needs to be made more apparent to the user
+          logger.Warn($"Sampled distribution value for {_dist.distType} was clamped to zero!");
+          return zero;
+        }
+        return finalTime;
       }
       catch
       {
         throw new Exception("Failed to get Min or Max time for the distribution");
       }
-
-      return sampledTime;
     }
 
     /// <summary>
@@ -1519,7 +1538,7 @@ namespace SimulationDAL
     }
   }
 
- 
+
   public class AllEvents : Dictionary<int, Event>, ModelItemLists
   {
     private Dictionary<string, int> nameToID = new Dictionary<string, int>();
@@ -1718,7 +1737,7 @@ namespace SimulationDAL
         var item = wrapper;
         EnEventType evType = (EnEventType)Enum.Parse(typeof(EnEventType), (string)item.evType, true);
 
-        if ((evType == EnEventType.etStateCng) || (evType == EnEventType.etComponentLogic) || 
+        if ((evType == EnEventType.etStateCng) || (evType == EnEventType.etComponentLogic) ||
             (evType == EnEventType.etVarCond) || (evType == EnEventType.et3dSimEv) ||
             (evType == EnEventType.etTimer) || (evType == EnEventType.etFailRate) ||
             (evType == EnEventType.etDistribution))
@@ -1733,7 +1752,7 @@ namespace SimulationDAL
 
             if (!curItem.LoadObjLinks((object)item, false, lists))
               throw new Exception("Failed to deserialize Action List JSON");
-            
+
             curItem.DoneAddingRelatedItems();
           }
           catch (Exception e)
@@ -1761,7 +1780,7 @@ namespace SimulationDAL
             throw new Exception("Event \"" + item.Value.name + " \" - " + e.Message);
           }
         }
-        else if (item.Value is EvalVarEvent )
+        else if (item.Value is EvalVarEvent)
         {
           try
           {
@@ -1777,7 +1796,7 @@ namespace SimulationDAL
 
     public void Reset()
     {
-      foreach(var item in this.Values)
+      foreach (var item in this.Values)
       {
         item.Reset();
       }
@@ -1786,7 +1805,7 @@ namespace SimulationDAL
     public List<ScanForReturnItem> ScanFor(ScanForTypes scanType, EmraldModel lists)
     {
       var foundList = new List<ScanForReturnItem>();
-      
+
       foreach (var curItem in this.Values)
       {
         curItem.rootPath = lists.rootPath;

@@ -1,0 +1,29 @@
+{
+  "Event": {
+    "id": 1,
+    "name": "NormalDistNoMin",
+    "desc": "",
+    "mainItem": false,
+    "evType": "etDistribution",
+    "allItems": true,
+    "triggerStates": [],
+    "moveFromCurrent": true,
+    "varNames": [],
+    "distType": "dtNormal",
+    "parameters": [
+      {
+        "name": "Mean",
+        "value": 2,
+        "timeRate": "trHours",
+        "useVariable": false
+      },
+      {
+        "name": "Standard Deviation",
+        "value": 2,
+        "timeRate": "trHours",
+        "useVariable": false
+      }
+    ],
+    "dfltTimeRate": "trHours"
+  }
+}

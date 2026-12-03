@@ -210,5 +210,66 @@ namespace UnitAndIntegrationTesting
       Assert.True(time == 2592841926.2083);
     }
 
+    [Fact]
+    [Description("Tests that a distribution with no minimum that can sample negative values (Normal, mean 2 h, std 2 h) never returns a negative time, so the event cannot be queued in the past.")]
+    public void NormDistNoMinNeverNegative()
+    {
+      string testName = GetCurrentMethodName(); //function name must match the name of the test model and saved in the models folder.
+      EmraldModel mainModel = new EmraldModel();
+      SetupTheTest(testName, mainModel);
+
+      DistEvent ev = new DistEvent();
+      //use a sample JSON piece to set the values
+      string fileLoc = MainTestDir() + ModelFolder() + testName + ".json";
+      string jsonModel = "";
+      if (File.Exists(fileLoc))
+        jsonModel = File.ReadAllText(fileLoc);
+      else
+        throw new Exception("Failed to find create json file for " + testName);
+
+      dynamic jsonObj = JsonConvert.DeserializeObject(jsonModel);
+      ev.DeserializeDerived(jsonObj, true, mainModel, false);
+
+      //about 16% of raw samples are negative, so 1000 samples will hit the clamp many times.
+      int zeroCnt = 0;
+      for (int i = 0; i < 1000; i++)
+      {
+        TimeSpan s = ev.NextTime(TimeSpan.FromHours(10));
+        Assert.True(s >= TimeSpan.Zero, "Sampled time was negative: " + s);
+        if (s == TimeSpan.Zero)
+          zeroCnt++;
+      }
+
+      //make sure negative samples were actually produced and clamped, not just avoided.
+      Assert.True(zeroCnt > 0);
+    }
+
+    [Fact]
+    [Description("Tests that a negative maximum on a distribution is clamped to zero instead of returning a negative time.")]
+    public void NormDistNegMaxClampedToZero()
+    {
+      string testName = GetCurrentMethodName(); //function name must match the name of the test model and saved in the models folder.
+      EmraldModel mainModel = new EmraldModel();
+      SetupTheTest(testName, mainModel);
+
+      DistEvent ev = new DistEvent();
+      //use a sample JSON piece to set the values
+      string fileLoc = MainTestDir() + ModelFolder() + testName + ".json";
+      string jsonModel = "";
+      if (File.Exists(fileLoc))
+        jsonModel = File.ReadAllText(fileLoc);
+      else
+        throw new Exception("Failed to find create json file for " + testName);
+
+      dynamic jsonObj = JsonConvert.DeserializeObject(jsonModel);
+      ev.DeserializeDerived(jsonObj, true, mainModel, false);
+
+      //maximum is -1 h, so every sample is capped below zero and must come back as zero.
+      for (int i = 0; i < 100; i++)
+      {
+        Assert.Equal(TimeSpan.Zero, ev.NextTime(TimeSpan.FromHours(10)));
+      }
+    }
+
   }
 }
