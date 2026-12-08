@@ -1356,13 +1356,29 @@ namespace SimulationDAL
     {
       if (onVarChange == EnOnChangeTask.ocAdjust)
       {
-        //adjust
-        double rnd = SingleRandom.Instance.NextDouble();
+        //A failure rate is memoryless, so the time remaining from now is Exp(oldLambda). Scaling it by
+        //oldLambda/newLambda gives an Exp(newLambda) remaining time that keeps the original sample.
+        double oldLambda = _lambda;
+        double newLambda = lambdaVariable.dblValue;
 
-        double var1 = (Math.Log(rnd) + (_lambda * curTime.TotalHours)) / (-lambdaVariable.dblValue);
-        _lambda = lambdaVariable.dblValue;
-        //what will happen if we have more than 2 loops (example: cooling system is repaired)
-        return (TimeSpan.FromHours(var1) + curTime);
+        //no usable original sample (never fails or old rate was zero) so sample fresh from now.
+        if ((oldOccurTime == TimeSpan.MaxValue) || (oldLambda <= 0.0) || (oldOccurTime < curTime))
+        {
+          return Globals.AddClamped(curTime, NextTime(curTime)); //NextTime updates _lambda
+        }
+
+        _lambda = newLambda;
+        if (newLambda <= 0.0)
+        {
+          return TimeSpan.MaxValue;
+        }
+
+        double remainingHours = (oldOccurTime - curTime).TotalHours * (oldLambda / newLambda);
+        TimeSpan remaining;
+        try { remaining = TimeSpan.FromHours(remainingHours); }
+        catch { return TimeSpan.MaxValue; }
+
+        return Globals.AddClamped(curTime, remaining);
       }
 
       //if not "ocAdjust" call parent as they are all the same.
