@@ -103,6 +103,77 @@ namespace UnitAndIntegrationTesting
       Assert.True((s.TotalMilliseconds - 300000) < 1);
     }
 
+    //exposes the protected settings so the ocResample behavior can be tested directly.
+    private class ResampleFailRateEvent : FailProbEvent
+    {
+      public ResampleFailRateEvent(SimVariable lambdaVar)
+        : base("ResampleFailRate", 0.0, TimeSpan.FromHours(1), TimeSpan.FromHours(24))
+      {
+        lambdaVariable = lambdaVar;
+        onVarChange = EnOnChangeTask.ocResample;
+      }
+    }
+
+    [Fact]
+    [Description("Tests that ocResample on a failure rate samples from the current time, so an unchanged rate matches ocIgnore.")]
+    public void FailRateEventResample()
+    {
+      SetupTheTest(GetCurrentMethodName());
+      var lambda = new SimGlobVariable("Lambda", typeof(double), 0.001);
+      var now = TimeSpan.FromHours(800);
+      int survived = 0;
+      int failedNow = 0;
+      int early = 0;
+      for (int i = 0; i < 20000; i++)
+      {
+        var ev = new ResampleFailRateEvent(lambda);
+        TimeSpan occur = ev.NextTime(TimeSpan.Zero);
+        if (occur <= now)
+        {
+          continue; //failed before the change
+        }
+
+        survived++;
+        TimeSpan newOccur = ev.RedoNextTime(TimeSpan.Zero, now, occur);
+        Assert.True(newOccur >= now);
+        if (newOccur == now)
+        {
+          failedNow++;
+        }
+
+        if ((newOccur - now).TotalHours < 100)
+        {
+          early++;
+        }
+      }
+
+      //memoryless, so the resampled time from now is Exp(0.001), ~9.5% in the first 100 h (not ~55% failing at 800 h).
+      double expected = 1 - Math.Exp(-0.001 * 100);
+      Assert.InRange((double)early / survived, expected - 0.02, expected + 0.02);
+      Assert.True(failedNow < 5);
+    }
+
+    [Fact]
+    [Description("Tests that ocResample on a timer stays anchored at the timer creation time.")]
+    public void TimerEventResample()
+    {
+      SetupTheTest(GetCurrentMethodName());
+      var mainModel = new EmraldModel();
+      var timeVar = new SimGlobVariable("TimerLen", typeof(double), 10.0);
+      mainModel.allVariables.Add(timeVar);
+      dynamic jsonObj = JsonConvert.DeserializeObject(
+        "{\"Event\":{\"name\":\"T\",\"evType\":\"etTimer\",\"mainItem\":false,\"time\":\"TimerLen\",\"useVariable\":true," +
+        "\"timeVariableUnit\":\"trHours\",\"onVarChange\":\"ocResample\"}}");
+      var ev = new TimerEvent();
+      ev.DeserializeDerived(jsonObj, true, mainModel, false);
+      ev.LoadObjLinks(jsonObj, true, mainModel);
+
+      //created at 100 h for 10 h; at 105 h the length changes to 20 h so it occurs at 120 h.
+      timeVar.SetValue(20.0);
+      TimeSpan occur = ev.RedoNextTime(TimeSpan.FromHours(100), TimeSpan.FromHours(105), TimeSpan.FromHours(110));
+      Assert.Equal(120.0, occur.TotalHours, 6);
+    }
+
     [Fact]
     [Description("Tests to verify that the exponential distribution rate event samples as expected.")]
     public void ExpDistEventValue()
