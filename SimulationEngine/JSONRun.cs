@@ -162,7 +162,9 @@ namespace SimulationEngine
           _msgCoupler.connectionPassword = options.couplingInfo.couplingPassword;
 
         //The XMPP message server routes by resource name only, so one server cannot keep threads apart.
-        if ((options.couplingInfo.couplingType == CouplingType.XMPP) && (threadCnt > 1))
+        //Only a model with external simulations talks to it. The coupling type defaults to XMPP, so a model
+        //without external simulations must not be blocked from running on several threads.
+        if ((options.couplingInfo.couplingType == CouplingType.XMPP) && (threadCnt > 1) && (_model.allExtSims.Count > 0))
         {
           _error = "XMPP coupling does not support multithreading, use WebSocket coupling or set threads to 1.";
           return _error;
