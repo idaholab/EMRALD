@@ -1107,6 +1107,31 @@ namespace UnitAndIntegrationTesting
       Assert.Equal("third-2", watchValues["2.2"]);
     }
 
+    [Theory]
+    [Description("The results header shows the completed runs and marks a batch that was stopped early")]
+    [InlineData(2000, 10000, true, "Runs = 2000 of 10000 (stopped)")]
+    [InlineData(10000, 10000, true, "Runs = 10000 of 10000")]
+    [InlineData(2000, 10000, false, "Runs = 2000 of 10000")]
+    public void RunsLineTest(int runCnt, int requestedRuns, bool isFinal, string expected)
+    {
+      Assert.Equal(expected, ProcessSimBatch.RunsLine(runCnt, requestedRuns, isFinal));
+    }
+
+    [Fact]
+    [Description("Merging batches adds the completed runs separately from the requested runs")]
+    public void AddOtherBatchResultsMergesCompletedRuns()
+    {
+      ProcessSimBatch batch = MakeBatchWithVariableVals(5000, "KeyState", "WatchVar", new Dictionary<string, string>());
+      ProcessSimBatch secondBatch = MakeBatchWithVariableVals(5000, "KeyState", "WatchVar", new Dictionary<string, string>());
+      //the second thread was stopped after 1000 runs
+      typeof(ProcessSimBatch).GetField("_completedRuns", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(secondBatch, 1000);
+
+      batch.AddOtherBatchResults(secondBatch);
+
+      Assert.Equal(10000, batch.numRuns);
+      Assert.Equal(6000, batch.completedRuns);
+    }
+
     private static ProcessSimBatch MakeBatchWithVariableVals(int numRuns, string keyStateName, string varName, Dictionary<string, string> values)
     {
       ProcessSimBatch batch = new ProcessSimBatch(new EmraldModel(), TimeSpan.Zero, "", "", -1, "testRun", null);
