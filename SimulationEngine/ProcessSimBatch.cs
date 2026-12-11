@@ -469,6 +469,8 @@ namespace SimulationEngine
               }
             }
 
+            //Note - this is inside the keyStateCnt check, so the cumulativeStats values (Total, Mean, Standard Deviation)
+            //only cover the runs that ended in a key state, not every run.
             foreach (var v in _lists.allVariables.Values)
             {
               //save cumulativeStats for numeric types
@@ -595,7 +597,7 @@ namespace SimulationEngine
 
       LogResults(_totRunTime, _numRuns, _logFailedComps, threadCnt);
       MakePathResults(_numRuns, true);
-      GetVarValues(logVarVals, true);
+      GetVarValues(logVarVals, true, threadCnt);
 
       if (progressCallback != null)
       {
@@ -820,8 +822,10 @@ namespace SimulationEngine
       //}
     }
 
-    public List<string> GetVarValues(List<string> varNames, bool finalLog = false)
+    //threadCnt - number of threads merged into this batch's results, used to label the values that come only from thread 0
+    public List<string> GetVarValues(List<string> varNames, bool finalLog = false, int threadCnt = 1)
     {
+      bool threadNoteWritten = false;
       List<string> retVals = [];
       //lock (_fileLock) //lock for threading should not be needed because each tread writes to it own temp file location
       //{
@@ -867,6 +871,13 @@ namespace SimulationEngine
           }
           else
           {
+            //final values can't be combined across threads, so these are thread 0's values
+            if ((threadCnt > 1) && !threadNoteWritten)
+            {
+              File.AppendAllText(_resultFile, $"Final values below are from thread 0 of {threadCnt} (variables without cumulative stats are not combined across threads){Environment.NewLine}", Encoding.UTF8);
+              threadNoteWritten = true;
+            }
+
             File.AppendAllText(_resultFile, $"{name} = {val}{Environment.NewLine}", Encoding.UTF8);
           }
         }
@@ -895,6 +906,20 @@ namespace SimulationEngine
       }
 
       MergeVariableValues(toAddBatch._variableVals);
+
+      //add the other batch's cumulativeStats values so the Total, Mean and Standard Deviation cover all the threads
+      foreach (var finalVals in toAddBatch.finalVarValueList)
+      {
+        List<double> values;
+        if (!finalVarValueList.TryGetValue(finalVals.Key, out values))
+        {
+          finalVarValueList.Add(finalVals.Key, [.. finalVals.Value]);
+        }
+        else
+        {
+          values.AddRange(finalVals.Value);
+        }
+      }
 
       //add in the other paths
       //public Dictionary<string, ResultState> otherPaths = new Dictionary<string, ResultState>();

@@ -1107,6 +1107,33 @@ namespace UnitAndIntegrationTesting
       Assert.Equal("third-2", watchValues["2.2"]);
     }
 
+    [Fact]
+    [Description("Cumulative variable stats from every thread are combined when batch results are merged")]
+    public void AddOtherBatchResultsMergesCumulativeVarStats()
+    {
+      const string varName = "StatVar";
+      double[] thread0 = { 1.0, 2.0, 3.0 };
+      double[] thread1 = { 10.0, 20.0 };
+
+      ProcessSimBatch batch = MakeBatchWithVariableVals(thread0.Length, "KeyState", "WatchVar", new Dictionary<string, string>());
+      ProcessSimBatch secondBatch = MakeBatchWithVariableVals(thread1.Length, "KeyState", "WatchVar", new Dictionary<string, string>());
+      GetFinalVarValueList(batch).Add(varName, new List<double>(thread0));
+      GetFinalVarValueList(secondBatch).Add(varName, new List<double>(thread1));
+
+      batch.AddOtherBatchResults(secondBatch);
+
+      List<double> merged = GetFinalVarValueList(batch)[varName];
+      Assert.Equal(thread0.Concat(thread1).ToArray(), merged.ToArray());
+      //the other batch's list must not be shared with the merged one
+      Assert.Equal(thread1.Length, GetFinalVarValueList(secondBatch)[varName].Count);
+    }
+
+    private static Dictionary<string, List<double>> GetFinalVarValueList(ProcessSimBatch batch)
+    {
+      FieldInfo field = typeof(ProcessSimBatch).GetField("finalVarValueList", BindingFlags.NonPublic | BindingFlags.Instance);
+      return (Dictionary<string, List<double>>)field.GetValue(batch);
+    }
+
     private static ProcessSimBatch MakeBatchWithVariableVals(int numRuns, string keyStateName, string varName, Dictionary<string, string> values)
     {
       ProcessSimBatch batch = new ProcessSimBatch(new EmraldModel(), TimeSpan.Zero, "", "", -1, "testRun", null);
