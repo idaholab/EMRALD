@@ -1107,6 +1107,44 @@ namespace UnitAndIntegrationTesting
       Assert.Equal("third-2", watchValues["2.2"]);
     }
 
+    private static KeyStateResult MakeKeyStateResult(string keyStateName, double[] minutes)
+    {
+      //same layout as CurrentStates.GetKeyStatePaths, the key state has its own entry in the path list
+      KeyStateResult keyRes = new KeyStateResult(keyStateName);
+      ResultState keyPathEntry = new ResultState(keyStateName, true);
+      foreach (double m in minutes)
+        keyPathEntry.AddTime(TimeSpan.FromMinutes(m));
+      keyPathEntry.enterDict.Add("Start->Ev & Act", new EnterExitCause { key = "Start->Ev & Act", cnt = minutes.Length });
+      keyRes.pathsLookup.Add(keyStateName, keyPathEntry);
+      keyRes.AssignResults();
+      return keyRes;
+    }
+
+    [Fact]
+    [Description("Merging key state results from multiple threads gives the standard deviation of all the run times")]
+    public void KeyStateResultMergeStdDevTest()
+    {
+      const string keyStateName = "KeyState";
+      double[] thread1 = { 581.1, 274.2, 1290.8, 959.8 };
+      double[] thread2 = { 1295.2, 152.6, 533.9 };
+
+      KeyStateResult merged = MakeKeyStateResult(keyStateName, thread1);
+      KeyStateResult other = MakeKeyStateResult(keyStateName, thread2);
+      merged.Merge(other, thread1.Length, thread1.Length + thread2.Length);
+      merged.AssignResults();
+
+      double[] all = thread1.Concat(thread2).ToArray();
+      double mean = all.Average();
+      double expectedStdDev = Math.Sqrt(all.Sum(t => Math.Pow(t - mean, 2)) / (all.Length - 1));
+
+      Assert.Equal(all.Length, merged.count);
+      Assert.Equal(all.Length, merged.times.Count);
+      Assert.Equal(mean, merged.timeMean.TotalMinutes, 6);
+      Assert.Equal(expectedStdDev, merged.timeStdDeviation.TotalMinutes, 6);
+      Assert.Equal(all.Length, merged.enterDict["Start->Ev & Act"].cnt);
+      Assert.Equal(all.Length, merged.pathsLookup[keyStateName].times.Count);
+    }
+
     private static ProcessSimBatch MakeBatchWithVariableVals(int numRuns, string keyStateName, string varName, Dictionary<string, string> values)
     {
       ProcessSimBatch batch = new ProcessSimBatch(new EmraldModel(), TimeSpan.Zero, "", "", -1, "testRun", null);
