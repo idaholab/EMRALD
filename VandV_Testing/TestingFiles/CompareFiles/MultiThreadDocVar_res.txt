@@ -4,4 +4,5 @@ Runs = 10 of 10
 ---------------------------
 - End Sim Variable Values -
 ---------------------------
+Final values below are from thread 0 of 2 (variables without cumulative stats are not combined across threads)
 DocVar = 10
