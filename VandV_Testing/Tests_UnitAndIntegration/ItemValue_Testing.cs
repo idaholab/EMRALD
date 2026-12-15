@@ -42,7 +42,9 @@ namespace UnitAndIntegrationTesting
       SingleRandom.Reset(0);
       // set up the public async Task number generator so it starts with the same key each time.
       if (model != null)
+      {
         model.rootPath = CommonFunctions.NormalizeGetFullPath(MainTestDir() + ModelFolder());
+      }
     }
        
     #endregion
@@ -64,9 +66,13 @@ namespace UnitAndIntegrationTesting
       string fileLoc = MainTestDir() + ModelFolder() + testName + ".json";
       string jsonModel = "";
       if (File.Exists(fileLoc))
+      {
         jsonModel = File.ReadAllText(fileLoc);
+      }
       else
+      {
         throw new Exception("Failed to find create json file for " + testName);
+      }
 
       dynamic jsonObj = JsonConvert.DeserializeObject(jsonModel);
       //for some items, if the item JSON references other items they will need to be added to the main model
@@ -75,6 +81,88 @@ namespace UnitAndIntegrationTesting
       //test for correct value, known because of key used in public async Task
       TimeSpan s = ev.NextTime(TimeSpan.FromSeconds(0));
       Assert.True(s.TotalMilliseconds == 77730.9248);
+    }
+
+    //exposes the protected settings so the ocAdjust behavior can be tested directly.
+    private class AdjustFailRateEvent : FailProbEvent
+    {
+      public AdjustFailRateEvent(SimVariable lambdaVar, TimeSpan lambdaTimeRate)
+        : base("AdjustFailRate", 0.0, lambdaTimeRate, TimeSpan.FromHours(24))
+      {
+        lambdaVariable = lambdaVar;
+        onVarChange = EnOnChangeTask.ocAdjust;
+      }
+    }
+
+    [Fact]
+    [Description("Tests that a failure rate event with ocAdjust scales the remaining time by the rate change.")]
+    public void FailRateEventAdjust()
+    {
+      SetupTheTest(GetCurrentMethodName());
+      var lambda = new SimGlobVariable("Lambda", typeof(double), 0.001);
+      var ev = new AdjustFailRateEvent(lambda, TimeSpan.FromHours(1));
+      _ = ev.NextTime(TimeSpan.Zero); //sets the event's lambda to 0.001
+      var curTime = TimeSpan.FromHours(1000);
+      var oldOccur = curTime + TimeSpan.FromHours(500);
+
+      //doubling the rate halves the remaining time, measured from now.
+      lambda.SetValue(0.002);
+      var newOccur = ev.RedoNextTime(TimeSpan.Zero, curTime, oldOccur);
+      Assert.Equal(1250.0, newOccur.TotalHours, 6);
+
+      //a second change uses the updated rate, not the original one.
+      lambda.SetValue(0.001);
+      var newOccur2 = ev.RedoNextTime(TimeSpan.Zero, TimeSpan.FromHours(1100), newOccur);
+      Assert.Equal(1400.0, newOccur2.TotalHours, 6);
+
+      //a zero rate never fails.
+      lambda.SetValue(0.0);
+      Assert.Equal(TimeSpan.MaxValue, ev.RedoNextTime(TimeSpan.Zero, TimeSpan.FromHours(1200), newOccur2));
+    }
+
+    [Fact]
+    [Description("Tests that ocAdjust applies the rate's time units and never returns a time before now.")]
+    public void FailRateEventAdjustTimeRate()
+    {
+      SetupTheTest(GetCurrentMethodName());
+      var lambda = new SimGlobVariable("Lambda", typeof(double), 0.5);
+      var ev = new AdjustFailRateEvent(lambda, TimeSpan.FromDays(1)); //per day
+
+      ev.NextTime(TimeSpan.Zero);
+      var curTime = TimeSpan.FromDays(10);
+      var oldOccur = curTime + TimeSpan.FromDays(2);
+
+      lambda.SetValue(1.0);
+      var newOccur = ev.RedoNextTime(TimeSpan.Zero, curTime, oldOccur);
+      Assert.Equal(11.0, newOccur.TotalDays, 6);
+
+      //statistically the adjusted times after a change are Exp(newLambda) from now (~18% in the first 100 h for 0.002/h).
+      var now = TimeSpan.FromHours(1000);
+      int survived = 0;
+      int early = 0;
+      for (int i = 0; i < 20000; i++)
+      {
+        lambda.SetValue(0.001);
+        var ev2 = new AdjustFailRateEvent(lambda, TimeSpan.FromHours(1));
+        var occur = ev2.NextTime(TimeSpan.Zero);
+        if (occur <= now)
+        {
+          continue; //failed before the change
+        }
+
+        survived++;
+        lambda.SetValue(0.002);
+        var adj = ev2.RedoNextTime(TimeSpan.Zero, now, occur);
+        Assert.True(adj >= now);
+        if ((adj - now).TotalHours < 100)
+        {
+          early++;
+        }
+      }
+
+      double fracEarly = (double)early / survived;
+      double expected = 1 - Math.Exp(-0.002 * 100); //~0.181
+      Assert.InRange(fracEarly, expected - 0.025, expected + 0.025);
     }
 
     [Fact]
@@ -90,9 +178,13 @@ namespace UnitAndIntegrationTesting
       string fileLoc = MainTestDir() + ModelFolder() + testName + ".json";
       string jsonModel = "";
       if (File.Exists(fileLoc))
+      {
         jsonModel = File.ReadAllText(fileLoc);
+      }
       else
+      {
         throw new Exception("Failed to find create json file for " + testName);
+      }
 
       dynamic jsonObj = JsonConvert.DeserializeObject(jsonModel);
       //for some items, if the item JSON references other items they will need to be added to the main model
@@ -117,9 +209,13 @@ namespace UnitAndIntegrationTesting
       string fileLoc = MainTestDir() + ModelFolder() + testName + ".json";
       string jsonModel = "";
       if (File.Exists(fileLoc))
+      {
         jsonModel = File.ReadAllText(fileLoc);
+      }
       else
+      {
         throw new Exception("Failed to find create json file for " + testName);
+      }
 
       dynamic jsonObj = JsonConvert.DeserializeObject(jsonModel);
       //for some items, if the item JSON references other items they will need to be added to the main model
@@ -145,9 +241,13 @@ namespace UnitAndIntegrationTesting
       string fileLoc = MainTestDir() + ModelFolder() + testName + ".json";
       string jsonModel = "";
       if (File.Exists(fileLoc))
+      {
         jsonModel = File.ReadAllText(fileLoc);
+      }
       else
+      {
         throw new Exception("Failed to find create json file for " + testName);
+      }
 
       dynamic jsonObj = JsonConvert.DeserializeObject(jsonModel);
       //for some items, if the item JSON references other items they will need to be added to the main model
@@ -170,9 +270,13 @@ namespace UnitAndIntegrationTesting
       string fileLoc = MainTestDir() + ModelFolder() + testName + ".json";
       string jsonModel = "";
       if (File.Exists(fileLoc))
+      {
         jsonModel = File.ReadAllText(fileLoc);
+      }
       else
+      {
         throw new Exception("Failed to find create json file for " + testName);
+      }
 
       dynamic jsonObj = JsonConvert.DeserializeObject(jsonModel);
       //for some items, if the item JSON references other items they will need to be added to the main model
@@ -197,9 +301,13 @@ namespace UnitAndIntegrationTesting
       string fileLoc = MainTestDir() + ModelFolder() + testName + ".json";
       string jsonModel = "";
       if (File.Exists(fileLoc))
+      {
         jsonModel = File.ReadAllText(fileLoc);
+      }
       else
+      {
         throw new Exception("Failed to find create json file for " + testName);
+      }
 
       dynamic jsonObj = JsonConvert.DeserializeObject(jsonModel);
       //for some items, if the item JSON references other items they will need to be added to the main model
@@ -223,9 +331,13 @@ namespace UnitAndIntegrationTesting
       string fileLoc = MainTestDir() + ModelFolder() + testName + ".json";
       string jsonModel = "";
       if (File.Exists(fileLoc))
+      {
         jsonModel = File.ReadAllText(fileLoc);
+      }
       else
+      {
         throw new Exception("Failed to find create json file for " + testName);
+      }
 
       dynamic jsonObj = JsonConvert.DeserializeObject(jsonModel);
       ev.DeserializeDerived(jsonObj, true, mainModel, false);
@@ -237,7 +349,9 @@ namespace UnitAndIntegrationTesting
         TimeSpan s = ev.NextTime(TimeSpan.FromHours(10));
         Assert.True(s >= TimeSpan.Zero, "Sampled time was negative: " + s);
         if (s == TimeSpan.Zero)
+        {
           zeroCnt++;
+        }
       }
 
       //make sure negative samples were actually produced and clamped, not just avoided.
@@ -257,9 +371,13 @@ namespace UnitAndIntegrationTesting
       string fileLoc = MainTestDir() + ModelFolder() + testName + ".json";
       string jsonModel = "";
       if (File.Exists(fileLoc))
+      {
         jsonModel = File.ReadAllText(fileLoc);
+      }
       else
+      {
         throw new Exception("Failed to find create json file for " + testName);
+      }
 
       dynamic jsonObj = JsonConvert.DeserializeObject(jsonModel);
       ev.DeserializeDerived(jsonObj, true, mainModel, false);
