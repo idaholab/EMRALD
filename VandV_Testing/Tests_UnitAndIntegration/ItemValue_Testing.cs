@@ -271,5 +271,60 @@ namespace UnitAndIntegrationTesting
       }
     }
 
+    /////////////////
+    // Variable Tests
+    //////////////////
+
+    //make an accrual variable on State2 using the given table type data, return it and the state ID.
+    private AccrualVariable MakeTableAccrualVar(string multRate, string table, out int stateID)
+    {
+      var mainModel = new EmraldModel();
+      SetupTheTest(GetCurrentMethodName(), mainModel);
+
+      dynamic stateObj = JsonConvert.DeserializeObject(File.ReadAllText(MainTestDir() + ModelFolder() + "StateTest2.json"));
+      dynamic diagramObj = JsonConvert.DeserializeObject(File.ReadAllText(MainTestDir() + ModelFolder() + "DiagramTest.json"));
+      new Diagram(EnDiagramType2.dtMulti).DeserializeDerived(diagramObj, true, mainModel, false);
+      var state = new State();
+      state.DeserializeDerived(stateObj, true, mainModel, false);
+
+      dynamic varObj = JsonConvert.DeserializeObject(
+        "{\"Variable\":{\"name\":\"AccrVar\",\"varScope\":\"gtAccrual\",\"value\":0,\"type\":\"double\",\"accrualStatesData\":[" +
+        "{\"stateName\":\"State2\",\"type\":\"ctTable\",\"accrualMult\":0,\"multRate\":\"" + multRate + "\",\"accrualTable\":" + table + "}]}}");
+      var accVar = new AccrualVariable();
+      accVar.DeserializeDerived(varObj, true, mainModel, false);
+      accVar.LoadObjLinks(varObj, true, mainModel);
+
+      stateID = state.id;
+      return accVar;
+    }
+
+    [Theory]
+    [Description("Tests that a table accrual variable integrates the piecewise rate, including the partial last segment and past the last row.")]
+    [InlineData(5, 10)]
+    [InlineData(10, 20)]
+    [InlineData(15, 45)]
+    [InlineData(20, 70)]
+    [InlineData(25, 75)]
+    public void VarAccrTableValue(double hoursInState, double expected)
+    {
+      var accVar = MakeTableAccrualVar("trHours", "[[0,2],[10,5],[20,1]]", out int stateID);
+      accVar.Accrue(TimeSpan.FromHours(hoursInState), stateID);
+      Assert.Equal(expected, accVar.dblValue, 6);
+    }
+
+    [Fact]
+    [Description("Tests that a table accrual variable uses the multRate units for the table times and rates.")]
+    public void VarAccrTableDaysValue()
+    {
+      //2 per day for the first day, then 5 per day.
+      var accVar = MakeTableAccrualVar("trDays", "[[0,2],[1,5]]", out int stateID);
+      accVar.Accrue(TimeSpan.FromHours(12), stateID);
+      Assert.Equal(1.0, accVar.dblValue, 6);
+
+      //accrues on top of the current value; 36 h = 1 day at 2 + 0.5 day at 5.
+      accVar.Accrue(TimeSpan.FromHours(36), stateID);
+      Assert.Equal(1.0 + 4.5, accVar.dblValue, 6);
+    }
+
   }
 }

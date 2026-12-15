@@ -666,25 +666,28 @@ namespace SimulationDAL
           break;
 
         case EnCumultiveType.ctTable:
-          //add all the full table sections
-          int i;
-          double totalTblTime = 0;
-          for (i = 1; i < aData.accrualTable.Count; i++)
+          //table rows are [time, rate] with both in multRate units. Each rate applies from its time until
+          //the next row's time, and the last rate continues for the rest of the time in the state.
+          double tInRate = Globals.ConvertToNewTimeSpan(EnTimeRate.trHours, tInState.TotalHours, aData.multRate);
+          double tblAddVal = 0.0;
+          for (int i = 0; i < aData.accrualTable.Count; i++)
           {
-
-            double tblTimeConverted = Globals.ConvertToNewTimeSpan(EnTimeRate.trHours, (aData.accrualTable[i][0] - aData.accrualTable[i - 1][0]), aData.multRate);
-            totalTblTime += tblTimeConverted;
-            if (tInState.TotalHours > totalTblTime) //full time used
+            double segStart = aData.accrualTable[i][0];
+            if (tInRate <= segStart)
             {
-              base.SetValue((double)_value + tblTimeConverted * aData.accrualTable[i - 1][1]);
-            }
-            else //partial time used
-            {
-              double remainTime = tblTimeConverted - (totalTblTime - tInState.TotalHours);
-              totalTblTime += tblTimeConverted;
               break;
             }
+
+            double segEnd = tInRate;
+            if ((i + 1 < aData.accrualTable.Count) && (aData.accrualTable[i + 1][0] < tInRate))
+            {
+              segEnd = aData.accrualTable[i + 1][0];
+            }
+
+            tblAddVal += (segEnd - segStart) * aData.accrualTable[i][1];
           }
+
+          base.SetValue((double)_value + tblAddVal);
           break;
 
         default:
