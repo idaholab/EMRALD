@@ -996,8 +996,8 @@ namespace SimulationDAL
           return oldOccurTime;
 
         case EnOnChangeTask.ocResample:
-          //resample anchored at the original creation time, returned as an absolute occurrence time.
-          return Globals.AddClamped(sampledTime, NextTime(curTime));
+          //resample from the current time, returned as an absolute occurrence time.
+          return Globals.AddClamped(curTime, NextTime(curTime));
 
         case EnOnChangeTask.ocAdjust:
           throw new Exception("RedoNextTime function not implemented for " + this.evType.ToString());
@@ -1160,9 +1160,9 @@ namespace SimulationDAL
 
     public override TimeSpan RedoNextTime(TimeSpan sampledTime, TimeSpan curTime, TimeSpan oldOccurTime)
     {
-      //A timer doesn't sample, but if a variable is used and we are to adjust then the new occurrence
+      //A timer doesn't sample, but if a variable is used and we are to adjust or resample then the new occurrence
       //time is the new timer duration measured from when the timer was created (sampledTime).
-      if (onVarChange == EnOnChangeTask.ocAdjust)
+      if ((onVarChange == EnOnChangeTask.ocAdjust) || (onVarChange == EnOnChangeTask.ocResample))
       {
         TimeSpan occur = Globals.AddClamped(sampledTime, NextTime(curTime));
         if (occur < curTime) //already past, so occur now.
