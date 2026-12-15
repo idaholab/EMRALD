@@ -99,7 +99,8 @@ namespace SimulationEngine
     private string _resultFile; //same as _origionalResutsFile unless multi threded then it is in the temp file path location
     //private static readonly object _fileLock = new object();
     private string _origionalResutsFile; //user specified results location;
-    private int _numRuns;
+    private int _numRuns; //requested number of runs
+    private int _completedRuns; //runs actually finished, less than _numRuns if the batch was stopped or had an error
     private string _jsonResultPaths; //same as _origionalJsonResutsFile unless multi threded then it is in the temp file path location
     private string _origionalJsonResutsFile; //user specified results location;
     private TimeSpan _totRunTime = TimeSpan.Zero;
@@ -136,6 +137,7 @@ namespace SimulationEngine
     public string error { get { return _error; } set { _error = value; } }
     public int? threadNum { get { return _threadNum; } }
     public int numRuns { get { return _numRuns; } }
+    public int completedRuns { get { return _completedRuns; } }
     public bool tempThreadFilesWriten { get { return _tempThreadFilesWriten; } }
     //Ext sim resource name to the connection ID this batch's coupler was given, null if not coupled or not a WebSocket coupling
     public IReadOnlyDictionary<string, Guid> extSimConnectionIDs { get { return _extSimConnectionIDs; } }
@@ -255,6 +257,7 @@ namespace SimulationEngine
     public void SetupBatch(int numRuns, bool logFailedComps = false)
     {
       _numRuns = numRuns;
+      _completedRuns = numRuns;
       _logFailedComps = logFailedComps;
     }
 
@@ -526,7 +529,8 @@ namespace SimulationEngine
       }
 
       stopWatch.Stop();
-      this._totRunTime = stopWatch.Elapsed;
+      _totRunTime = stopWatch.Elapsed;
+      _completedRuns = actRuns;
 
       _ownVariableVals = _variableVals.ToDictionary(
         ks => ks.Key,
@@ -593,14 +597,15 @@ namespace SimulationEngine
         this._jsonResultPaths = _origionalJsonResutsFile;
       }
 
-      LogResults(_totRunTime, _numRuns, _logFailedComps, threadCnt);
-      MakePathResults(_numRuns, true);
+      //use the runs actually done, so the probabilities are correct if the batch was stopped early
+      LogResults(_totRunTime, _completedRuns, _logFailedComps, threadCnt, true);
+      MakePathResults(_completedRuns, true);
       GetVarValues(logVarVals, true);
 
       if (progressCallback != null)
       {
         int? callbackThreadNum = ignoreThreadPath ? null : _lists.threadNum;
-        progressCallback(_totRunTime, _numRuns, _logFailedComps, callbackThreadNum);
+        progressCallback(_totRunTime, _completedRuns, _logFailedComps, callbackThreadNum);
       }
     }
 
@@ -734,7 +739,17 @@ namespace SimulationEngine
 
 
 
-    private void LogResults(TimeSpan runTime, int runCnt, bool logFailedComps, int threadCnt = 1) //set maxThreadNum if loging combined thread results
+    /// <summary>
+    /// The "Runs = " line for the results file. Only the final results mark a short run as stopped, the progress updates
+    /// during a run always have fewer runs than requested.
+    /// </summary>
+    public static string RunsLine(int runCnt, int requestedRuns, bool isFinal)
+    {
+      string stoppedNote = (isFinal && (runCnt < requestedRuns)) ? " (stopped)" : "";
+      return "Runs = " + runCnt.ToString() + " of " + requestedRuns.ToString() + stoppedNote;
+    }
+
+    private void LogResults(TimeSpan runTime, int runCnt, bool logFailedComps, int threadCnt = 1, bool isFinal = false) //set maxThreadNum if loging combined thread results
     {
       //if (_progress != null) //this updates .
       //{ 
@@ -751,7 +766,7 @@ namespace SimulationEngine
       //{
       using (StreamWriter streamwriter = File.AppendText(_resultFile))
       {
-        streamwriter.WriteLine("Runtime = " + runTime.ToString(@"dd\.hh\:mm\:ss") + Environment.NewLine + "Runs = " + runCnt.ToString() + " of " + _numRuns.ToString());
+        streamwriter.WriteLine("Runtime = " + runTime.ToString(@"dd\.hh\:mm\:ss") + Environment.NewLine + RunsLine(runCnt, _numRuns, isFinal));
         if (keyPaths.Count > 0)
         {
           foreach (var item in keyPaths)
@@ -888,7 +903,7 @@ namespace SimulationEngine
         else
         {
           KeyStateResult addToRes = this.keyPaths[keyPath.Key];
-          addToRes.Merge(keyPath.Value, this._numRuns, this._numRuns + toAddBatch._numRuns);
+          addToRes.Merge(keyPath.Value, _completedRuns, _completedRuns + toAddBatch._completedRuns);
         }
 
         this.keyPaths[keyPath.Key].AssignResults();
@@ -918,8 +933,9 @@ namespace SimulationEngine
         }
       }
 
-      this._totRunTime += toAddBatch._totRunTime;
-      this._numRuns += toAddBatch._numRuns;
+      _totRunTime += toAddBatch._totRunTime;
+      _numRuns += toAddBatch._numRuns;
+      _completedRuns += toAddBatch._completedRuns;
     }
 
     private void MergeVariableValues(Dictionary<string, Dictionary<string, Dictionary<string, string>>> addVariableVals)
