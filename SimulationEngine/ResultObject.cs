@@ -173,37 +173,50 @@ namespace SimulationEngine
       this.CalcStats(keyStateCnt);
     }
 
+    //true when AssignResults has made this item share its times, causes and variables with its own path entry
+    private bool _sharesPathData = false;
+
     /// <summary>
     /// update this key state reault item with the values from that state in the path list
     /// </summary>
     public void AssignResults()
     {
-      if (pathsLookup.ContainsKey(this.name))
+      if (pathsLookup.TryGetValue(name, out var value))
       {
-        base.ShallowCopy(pathsLookup[this.name]);
+        ShallowCopy(value);
+        _sharesPathData = true;
       }
     }
 
     public override void Merge(ResultStateBase other, int curBatchCnt, int totCnt)
     {
-      base.Merge(other, curBatchCnt, totCnt);
       KeyStateResult otherKeyState = (KeyStateResult)other;
-      Dictionary<string, ResultState> inclDict = otherKeyState.pathsLookup.ToDictionary(x => x.Key, x => x.Value);
+      int mergedCnt = count + other.count;
+
+      //If the data is shared with the path entry, merging it here and again in the path entry below would add the
+      //other item's times, causes and variables twice. The path entry merge is done below then copied back instead.
+      bool mergeViaPath = _sharesPathData && otherKeyState.pathsLookup.ContainsKey(this.name);
+      if (!mergeViaPath)
+      {
+        base.Merge(other, curBatchCnt, totCnt);
+      }
+
+      var inclDict = otherKeyState.pathsLookup.ToDictionary(x => x.Key, x => x.Value);
 
       //merge all the path items
-      List<string> merged = new List<string>();
+      List<string> merged = [];
 
-      foreach (var state in this.pathsLookup)
+      foreach (var state in pathsLookup)
       {
-        if (inclDict.ContainsKey(state.Key))
+        if (inclDict.TryGetValue(state.Key, out var value))
         {
-          state.Value.Merge(inclDict[state.Key], curBatchCnt, this.count);
+          state.Value.Merge(value, curBatchCnt, mergedCnt);
           merged.Add(state.Key);
         }
       }
 
       //remove the items merged
-      foreach (var name in merged)
+      foreach (string name in merged)
       {
         inclDict.Remove(name);
       }
@@ -211,7 +224,12 @@ namespace SimulationEngine
       //add all incl items that didn't exist in the current results
       foreach (var item in inclDict)
       {
-        this.pathsLookup.Add(item.Key, item.Value);
+        pathsLookup.Add(item.Key, item.Value);
+      }
+
+      if (mergeViaPath)
+      {
+        AssignResults();
       }
     }
   }
