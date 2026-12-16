@@ -430,6 +430,72 @@ namespace UnitAndIntegrationTesting
       Assert.Contains("\"prob\":1", act.GetDerivedJSON(mainModel));
     }
 
+    private static TransitionAct LoadMutExclTransition(EmraldModel mainModel, string newStatesJson)
+    {
+      Diagram diagram = new Diagram(EnDiagramType2.dtMulti);
+      foreach (string stName in new[] { "A", "B", "C" })
+        mainModel.allStates.Add(new State(stName, EnStateType.stStandard, diagram, -1), false);
+
+      TransitionAct act = new TransitionAct("MutExclProbCheck");
+      dynamic jsonObj = JsonConvert.DeserializeObject("{\"newStates\": " + newStatesJson + "}");
+      act.LoadObjLinks(jsonObj, false, mainModel);
+      return act;
+    }
+
+    [Theory]
+    [Description("Invalid mutually exclusive transition probabilities are rejected when the model is loaded")]
+    [InlineData("[{\"toState\":\"A\",\"prob\":0.5},{\"toState\":\"B\",\"prob\":0.6},{\"toState\":\"C\",\"prob\":-1}]", "greater than 1.0")]
+    [InlineData("[{\"toState\":\"A\",\"prob\":0},{\"toState\":\"B\",\"prob\":0}]", "must sum to 1.0")]
+    [InlineData("[{\"toState\":\"A\",\"prob\":0.3},{\"toState\":\"B\",\"prob\":0.3}]", "must sum to 1.0")]
+    [InlineData("[{\"toState\":\"A\",\"prob\":-1},{\"toState\":\"B\",\"prob\":-1}]", "more than one remainder")]
+    [InlineData("[{\"toState\":\"A\",\"prob\":-0.5},{\"toState\":\"B\",\"prob\":-1}]", "between 0 and 1")]
+    public void TransitionActMutExclInvalidProbsTest(string newStatesJson, string expectedMsg)
+    {
+      EmraldModel mainModel = new EmraldModel();
+      var ex = Assert.Throws<Exception>(() => LoadMutExclTransition(mainModel, newStatesJson));
+      Assert.Contains(expectedMsg, ex.Message);
+    }
+
+    [Fact]
+    [Description("A remainder entry that is not last gets 1 - the sum of the other probabilities")]
+    public void TransitionActMutExclRemainderFirstTest()
+    {
+      EmraldModel mainModel = new EmraldModel();
+      TransitionAct act = LoadMutExclTransition(mainModel,
+        "[{\"toState\":\"A\",\"prob\":-1},{\"toState\":\"B\",\"prob\":0.3}]");
+      int aId = mainModel.allStates.FindByName("A").id;
+      int bId = mainModel.allStates.FindByName("B").id;
+
+      int runs = 20000;
+      int aCnt = 0;
+      int bCnt = 0;
+      for (int i = 0; i < runs; ++i)
+      {
+        var selected = act.WhichToState();
+        Assert.Single(selected);
+        if (selected[0].idx == aId) ++aCnt;
+        else if (selected[0].idx == bId) ++bCnt;
+      }
+
+      Assert.Equal(runs, aCnt + bCnt);
+      Assert.InRange(aCnt / (double)runs, 0.67, 0.73);
+    }
+
+    [Fact]
+    [Description("A variable probability that makes the sum greater than 1 is rejected at run time")]
+    public void TransitionActMutExclVarProbOverOneTest()
+    {
+      EmraldModel mainModel = new EmraldModel();
+      SimGlobVariable probVar = new SimGlobVariable("ProbX", typeof(double), 1.3);
+      mainModel.allVariables.Add(probVar, false);
+
+      TransitionAct act = LoadMutExclTransition(mainModel,
+        "[{\"toState\":\"A\",\"prob\":0,\"varProb\":\"ProbX\"},{\"toState\":\"B\",\"prob\":-1}]");
+
+      var ex = Assert.Throws<Exception>(() => act.WhichToState());
+      Assert.Contains("between 0 and 1", ex.Message);
+    }
+
 
     [Fact]
     [Description("Test to verify that the Run exe action loads from the model correctly")]

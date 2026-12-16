@@ -254,11 +254,10 @@ namespace SimulationDAL
           throw new Exception("Either no \"to State\" for this Transition or missing one." );
         }
 
-        double probSum = _toStateProb.Sum();
-        if (mutExcl && ((probSum > 1.0) || ((probSum < 1.0) && (_toStateProb[_toStateProb.Count - 1] > 0))))
+        if (mutExcl)
         {
-          throw new Exception("Mutually exclusive transition probabilities don't add up to 1.0 or no default final value");
-
+          //variable probabilities are not known until run time, so only the fixed values can be checked here.
+          CheckMutExclProbs(false);
         }
         if(!mutExcl)
         {
@@ -337,6 +336,57 @@ namespace SimulationDAL
 
 
 
+    private const double ProbTolerance = 1e-9;
+
+    //An entry is the remainder (default) path if it has a -1 probability and no variable probability.
+    private bool IsRemainder(int idx)
+    {
+      return (_toStateProb[idx] == -1) && ((_toStateVarProb.Count <= idx) || (_toStateVarProb[idx] == null));
+    }
+
+    /// <summary>
+    /// Validate the probabilities of a mutually exclusive transition.
+    /// varValuesApplied - true if the variable probability values have been copied into _toStateProb (run time),
+    /// false if they are not known yet (load time) and those entries should be skipped.
+    /// Returns the index of the remainder entry (-1 if none) and the probability it gets.
+    /// </summary>
+    private (int remainderIdx, double remainderProb) CheckMutExclProbs(bool varValuesApplied)
+    {
+      int remainderIdx = -1;
+      bool hasUnknown = false;
+      double explicitSum = 0.0;
+
+      for (int i = 0; i < _toStateProb.Count; ++i)
+      {
+        if (IsRemainder(i))
+        {
+          if (remainderIdx >= 0)
+            throw new Exception("For action " + this.name + " - Mutually exclusive transition has more than one remainder (-1) probability. Only one remainder entry is allowed.");
+          remainderIdx = i;
+          continue;
+        }
+
+        if (!varValuesApplied && (_toStateVarProb.Count > i) && (_toStateVarProb[i] != null))
+        {
+          hasUnknown = true;
+          continue;
+        }
+
+        double p = _toStateProb[i];
+        if (double.IsNaN(p) || (p < 0.0) || (p > 1.0))
+          throw new Exception("For action " + this.name + " - Mutually exclusive transition probability for [" + _newStateIDs[i].name + "] is " + p + ", it must be between 0 and 1 (or -1 for the remainder).");
+        explicitSum += p;
+      }
+
+      if (explicitSum > 1.0 + ProbTolerance)
+        throw new Exception("For action " + this.name + " - Mutually exclusive transition probabilities sum to " + explicitSum + ", which is greater than 1.0.");
+
+      if ((remainderIdx < 0) && !hasUnknown && (Math.Abs(explicitSum - 1.0) > ProbTolerance))
+        throw new Exception("For action " + this.name + " - Mutually exclusive transition probabilities sum to " + explicitSum + ", they must sum to 1.0 or include a remainder (-1) entry.");
+
+      return (remainderIdx, Math.Max(0.0, 1.0 - explicitSum));
+    }
+
     public List<IdxAndStr> WhichToState()
     {
       if (hasVarProbs)
@@ -361,14 +411,8 @@ namespace SimulationDAL
       NormalizeSingleNonMutExclRemainder();
 
       List<IdxAndStr> retStateIDs = new List<IdxAndStr> { };
-      double probSum = _toStateProb.Sum();
       if (_toStateProb.Count == 0)
         throw new Exception(this.name + " has no _toSateProbs in list - no TO state added to the action.");
-      else if (mutExcl && (probSum > 0) && (probSum < 1.0) && (_toStateProb[_toStateProb.Count - 1] > 0))
-      {
-        throw new Exception("For action " + this.name + " Mutually Exclusive Transition and probabilities don't add up to 1.0 or no default path");
-      }
-      
       else if ((_newStateIDs.Count < 1) || (_newStateIDs.Count != _toStateProb.Count))
       {
 #if DEBUG
@@ -378,45 +422,57 @@ namespace SimulationDAL
         return retStateIDs;
 #endif
       }
-      else if (mutExcl && ((_toStateProb[0] == 1.0) || (_toStateProb[0] == -1.0)))
-      {
-        retStateIDs.Add(new IdxAndStr(_newStateIDs[0].id, _failDesc[0]));
-        return retStateIDs;
-      }
 
-      double randNum = SingleRandom.Instance.NextDouble();
-      int slot = 0;
-      double sum = 0.0;
-      List<int> added = new List<int>();
-      for (slot = 0; slot < _toStateProb.Count; ++slot)
+      if (mutExcl)
       {
-        if (mutExcl)//use the prev bound is the low
+        //validate with the current variable values applied, the remainder entry gets 1 - sum of the others.
+        var (remainderIdx, remainderProb) = CheckMutExclProbs(true);
+        double EffProb(int idx) => (idx == remainderIdx) ? remainderProb : _toStateProb[idx];
+
+        if (EffProb(0) >= 1.0)
         {
-          if (randNum <= _toStateProb[slot] + sum)
+          retStateIDs.Add(new IdxAndStr(_newStateIDs[0].id, _failDesc[0]));
+          return retStateIDs;
+        }
+
+        double randNum = SingleRandom.Instance.NextDouble();
+        double sum = 0.0;
+        int lastPositive = -1;
+        for (int slot = 0; slot < _toStateProb.Count; ++slot) //use the prev bound is the low
+        {
+          double p = EffProb(slot);
+          if (p <= 0.0)
+            continue;
+
+          lastPositive = slot;
+          sum += p;
+          if (randNum <= sum)
           {
             retStateIDs.Add(new IdxAndStr(_newStateIDs[slot].id, _failDesc[slot]));
             return retStateIDs;
           }
+        }
 
-          sum += _toStateProb[slot];
-        }
-        else //use the bound (box - prob) as the low
-        {
-          randNum = SingleRandom.Instance.NextDouble();
-          if ((randNum <= _toStateProb[slot]) &&
-             (!added.Contains(_newStateIDs[slot].id))) //don't add a state more than once.
-          {
-            retStateIDs.Add(new IdxAndStr(_newStateIDs[slot].id, _failDesc[slot]));
-            added.Add(_newStateIDs[slot].id);
-          }
-        }
+        //only reached from floating point round off with probabilities summing to 1.0, use the last possible state
+        retStateIDs.Add(new IdxAndStr(_newStateIDs[lastPositive].id, _failDesc[lastPositive]));
+        return retStateIDs;
       }
 
-      //Only mutually exclusive transitions require a guaranteed default path (probabilities partition 1.0).
-      //For non-mutually-exclusive transitions an empty result is valid - it means no new state was selected
-      //(e.g. a single 0.5 target should transition only ~50% of the time, not fall through to a default).
-      if (mutExcl && retStateIDs.Count == 0) //no probability items were selected we must use the default state
-        retStateIDs.Add(new IdxAndStr(_newStateIDs[_toStateProb.Count - 1].id, _failDesc[_toStateProb.Count - 1]));
+      //Non-mutually-exclusive transitions, each item is evaluated independently and an empty result is valid - it
+      //means no new state was selected (e.g. a single 0.5 target should transition only ~50% of the time).
+      //keep the initial draw so seeded runs produce the same random sequence as before
+      SingleRandom.Instance.NextDouble();
+      List<int> added = new List<int>();
+      for (int slot = 0; slot < _toStateProb.Count; ++slot)
+      {
+        double randNum = SingleRandom.Instance.NextDouble();
+        if ((randNum <= _toStateProb[slot]) &&
+           (!added.Contains(_newStateIDs[slot].id))) //don't add a state more than once.
+        {
+          retStateIDs.Add(new IdxAndStr(_newStateIDs[slot].id, _failDesc[slot]));
+          added.Add(_newStateIDs[slot].id);
+        }
+      }
 
       return retStateIDs;
     }
