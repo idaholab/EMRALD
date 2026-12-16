@@ -108,9 +108,9 @@ Run Idx, Accrual_Save, SumCurTime
 ---------------------------
 - End Sim Variable Values -
 ---------------------------
-Accrual_Save Total = 1204.3090469998617
-Accrual_Save Mean = 24.086180939997234
-Accrual_Save Standard Deviation = +/- 1.1457591814313497
-SumCurTime Total = 1204.3090469999727
-SumCurTime Mean = 24.086180939999455
-SumCurTime Standard Deviation = +/- 1.1457591814308683
+Accrual_Save Total = 2407.8096219829717
+Accrual_Save Mean = 24.078096219829717
+Accrual_Save Standard Deviation = +/- 1.0191917724836042
+SumCurTime Total = 2407.8096219832773
+SumCurTime Mean = 24.078096219832773
+SumCurTime Standard Deviation = +/- 1.019191772484149
